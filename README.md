@@ -2,7 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/elephant.svg)](https://crates.io/crates/elephant)
 [![docs.rs](https://docs.rs/elephant/badge.svg)](https://docs.rs/elephant)
-[![CI](https://github.com/Elephant-rs/elephant/actions/workflows/ci.yml/badge.svg)](https://github.com/Elephant-rs/elephant/actions/workflows/ci.yml)
+[![CI](https://github.com/Elephant-rs/elephant/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Elephant-rs/elephant/actions/workflows/release.yml)
 
 **A PostgreSQL-first, type-safe query builder and async driver for Rust.**
 
@@ -200,7 +200,7 @@ Users depend only on `elephant`. The derive macros live in `elephant-macros`, be
 2. Run `scripts/release-check.sh x.y.z`.
 3. Commit, then push a tag: `git tag vx.y.z && git push origin vx.y.z`.
 
-The [release workflow](.github/workflows/release.yml) runs CI, publishes `elephant-macros` and then `elephant`, and creates the GitHub release from the changelog entry.
+One workflow, [`release.yml`](.github/workflows/release.yml), checks every pull request and push to `main`. On a version tag it runs the same checks and, only if they all pass, publishes `elephant-macros` and then `elephant` to crates.io (Trusted Publishing, environment `crates-io`) and creates the GitHub release from the changelog entry.
 
 ## License
 
