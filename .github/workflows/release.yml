@@ -1,55 +1,147 @@
-# Publishes a release when a version tag is pushed:
+# Elephant's only workflow: it checks every change and publishes releases.
 #
-#   git tag v0.1.0 && git push origin v0.1.0
+# - Pull requests and pushes to main: fmt, clippy, docs, packaging, the
+#   minimum Rust version and the test suite on PostgreSQL.
+# - A version tag (git tag v0.1.0 && git push origin v0.1.0): the same
+#   checks and, only when all of them pass, publication of elephant-macros
+#   and elephant to crates.io (in that order: elephant depends on the
+#   macros) and a GitHub release with the CHANGELOG.md entry.
 #
-# The tag must match the version of every crate and have a CHANGELOG.md
-# entry (scripts/release-check.sh). CI runs first; then elephant-macros
-# and elephant are published in that order, because elephant depends on
-# the macros, and a GitHub release is created with the changelog entry. Versions already on crates.io are skipped, so a failed
-# release can be re-run.
-#
-# Authentication to crates.io, in order of preference:
-# - Trusted Publishing: configure it on crates.io for both crates
-#   (repository Elephant-rs/elephant, workflow release.yml, environment
-#   crates-io); no secret is needed.
-# - A CARGO_REGISTRY_TOKEN secret with the publish-new and publish-update
-#   scopes. Needed for a crate's first version, which Trusted Publishing
-#   cannot publish. When the secret exists, it is used.
+# Publishing authenticates with crates.io Trusted Publishing: on
+# crates.io, each crate trusts repository Elephant-rs/elephant, workflow
+# release.yml, environment crates-io. A crate's first version cannot be
+# published that way; for it, add a CARGO_REGISTRY_TOKEN secret to the
+# crates-io environment (scopes publish-new and publish-update). When the
+# secret exists it is used, otherwise Trusted Publishing.
 name: Release
 
 on:
   push:
+    branches: [main]
     tags: ["v*.*.*"]
+  pull_request:
+
+# A newer push to a branch cancels the older run; a release is never
+# cancelled halfway.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/') }}
 
 permissions:
   contents: read
 
+env:
+  CARGO_TERM_COLOR: always
+  RUSTFLAGS: -D warnings
+
 jobs:
-  ci:
-    uses: ./.github/workflows/ci.yml
+  # On a tag, fails in seconds when the tag, the crate versions and the
+  # changelog disagree, before the longer jobs finish.
+  version:
+    name: Release version
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - run: scripts/release-check.sh "${GITHUB_REF_NAME#v}"
+
+  lint:
+    name: fmt, clippy, docs and packaging
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - name: clippy (all features)
+        run: cargo clippy --workspace --all-targets --all-features -- -D warnings
+      - name: clippy (default features)
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: clippy (no default features)
+        run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      # The documentation as docs.rs builds it (package.metadata.docs.rs),
+      # with broken links as errors.
+      - name: docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --features "tls tracing uuid chrono rust_decimal serde_json migrate"
+      # The crates as crates.io will receive them.
+      - name: package
+        run: cargo package --workspace
+
+  msrv:
+    name: Rust 1.89 (rust-version)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --all-features
+
+  test:
+    name: Tests on PostgreSQL ${{ matrix.postgres }}
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        postgres: ["18"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Install PostgreSQL ${{ matrix.postgres }}
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y postgresql-common
+          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+          sudo apt-get install -y postgresql-${{ matrix.postgres }}
+
+      # An isolated server on port 54329, with TLS and one role per
+      # authentication method, as in local development.
+      - name: Start the test server
+        env:
+          PG_BIN: /usr/lib/postgresql/${{ matrix.postgres }}/bin
+          ELEPHANT_TEST_PG_DIR: ${{ runner.temp }}/elephant-postgres
+        run: scripts/test-postgres.sh start --tls | sed 's/^export //' >> "$GITHUB_ENV"
+
+      - name: Tests without a database
+        run: env -u ELEPHANT_TEST_DATABASE_URL -u ELEPHANT_TEST_TLS_DIR cargo test --workspace
+
+      - name: All tests, with PostgreSQL
+        run: cargo test --workspace --all-features -- --include-ignored
+
+      - name: Server log
+        if: failure()
+        run: cat "${{ runner.temp }}/elephant-postgres/postgres.log" || true
 
   publish:
     name: Publish to crates.io
-    needs: ci
+    needs: [version, lint, msrv, test]
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-24.04
     environment: crates-io
     permissions:
-      contents: write
-      id-token: write
+      contents: write # the GitHub release
+      id-token: write # Trusted Publishing
     env:
       HAS_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN != '' }}
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
 
-      - name: Check the version
-        run: scripts/release-check.sh "${GITHUB_REF_NAME#v}"
-
       - name: Authenticate with Trusted Publishing
         id: auth
         if: env.HAS_TOKEN != 'true'
         uses: rust-lang/crates-io-auth-action@v1
 
+      # Versions already on crates.io are skipped, so a release that failed
+      # halfway can be re-run.
       - name: Publish
         env:
           CARGO_REGISTRY_TOKEN: ${{ secrets.CARGO_REGISTRY_TOKEN || steps.auth.outputs.token }}
