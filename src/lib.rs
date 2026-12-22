@@ -178,6 +178,10 @@
 //! |---|---|---|
 //! | `introspection` | [`introspection`] | read a schema from `pg_catalog`, compare it with `#[derive(Table)]` structs, render DDL |
 //! | `migrate` | [`migration`] | versioned SQL migrations: run, revert, status, embed and draft from a diff |
+//!
+//! The `cli` feature builds the `elephant` executable (migrations, schema
+//! pull and diff, and an SQL console) and adds nothing to the library:
+//! `cargo install elephant --features cli`.
 
 mod ast;
 mod client;

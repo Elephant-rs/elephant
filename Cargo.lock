@@ -101,18 +101,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "elephant-cli"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "elephant",
- "rust_decimal",
- "serde_json",
- "tokio",
- "uuid",
-]
-
-[[package]]
 name = "elephant-macros"
 version = "0.1.0"
 

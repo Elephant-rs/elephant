@@ -433,14 +433,14 @@ mod tests {
 
     #[test]
     fn generated_code_matches_the_snapshot() {
-        let model = include_str!("../tests/snapshots/m10_pull.json");
+        let model = include_str!("../../../tests/snapshots/m10_pull.json");
         let schema = DatabaseSchema::from_json(model).expect("the snapshot model is valid");
         let files = generate(&schema);
         assert_eq!(files.len(), 1);
         assert_eq!(files[0].schema, "m10_pull");
         assert_eq!(
             files[0].source,
-            include_str!("../tests/snapshots/m10_pull.rs")
+            include_str!("../../../tests/snapshots/m10_pull.rs")
         );
     }
 
