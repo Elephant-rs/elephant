@@ -42,7 +42,7 @@ elephant = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-Optional features go in the same line, for example `elephant = { version = "0.1", features = ["tls", "chrono", "uuid"] }`.
+One crate, everything opt-in: turn on only the features you use, for example `elephant = { version = "0.1", features = ["tls", "chrono", "uuid"] }`.
 
 It needs Rust 1.89+ and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
 
@@ -129,13 +129,14 @@ The executor can be the pool (`&db`), a pooled or plain connection, a transactio
 | `tracing` | spans and events for queries, connections and the pool |
 | `introspection` | read a schema from `pg_catalog` and diff it against your structs |
 | `migrate` | versioned SQL migrations, embeddable in your binary |
+| `cli` | the `elephant` command line (see below); adds nothing to your build when off |
 
 `interval`, arrays (`Vec<T>`) and PostgreSQL enums need no feature.
 
 ## Migrations and the CLI
 
 ```bash
-cargo install elephant-cli
+cargo install elephant --features cli
 export DATABASE_URL=postgres://app:secret@localhost:5432/app
 
 elephant migrate new create_users    # migrations/<version>_create_users/{up,down}.sql
@@ -191,13 +192,13 @@ scripts/test-postgres.sh stop
 
 ### Releasing
 
-The three crates (`elephant-macros`, `elephant`, `elephant-cli`) share one version.
+Users depend only on `elephant`. The derive macros live in `elephant-macros`, because Rust requires procedural macros to be their own crate; it is released with `elephant`, at the same version.
 
-1. Set the new version in the three `Cargo.toml` files and the dependencies between them, and add a `## [x.y.z]` entry to `CHANGELOG.md`.
+1. Set the new version in both `Cargo.toml` files and in `elephant`'s dependency on `elephant-macros`, and add a `## [x.y.z]` entry to `CHANGELOG.md`.
 2. Run `scripts/release-check.sh x.y.z`.
 3. Commit, then push a tag: `git tag vx.y.z && git push origin vx.y.z`.
 
-The [release workflow](.github/workflows/release.yml) runs CI, publishes the crates in dependency order and creates the GitHub release from the changelog entry.
+The [release workflow](.github/workflows/release.yml) runs CI, publishes `elephant-macros` and then `elephant`, and creates the GitHub release from the changelog entry.
 
 ## License
 

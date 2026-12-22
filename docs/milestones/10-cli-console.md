@@ -40,7 +40,7 @@ Leia:
 
 Este milestone inclui:
 
-* crate binário `elephant-cli`, com o executável `elephant`;
+* o executável `elephant`, um binário do próprio crate `elephant` atrás da feature `cli`;
 * configuração da conexão;
 * comandos de migration;
 * comandos de schema, incluindo geração de código Rust a partir do banco;
@@ -51,15 +51,15 @@ Este milestone inclui:
 
 # 3. Crate
 
-Crie o crate `elephant-cli` no workspace (arquitetura, seção 44). O motivo concreto é separar as dependências de ferramenta (parsing de argumentos, edição de linha) da biblioteca.
+A CLI é um alvo binário do crate `elephant` (`src/bin/elephant/`), ligado pela feature `cli`, desligada por padrão (arquitetura, seção 44). Quem usa só a biblioteca não compila nada da CLI.
 
 Regras:
 
-* `elephant-cli` depende de `elephant`; `elephant` nunca depende de `elephant-cli`;
+* o binário usa apenas a API pública da biblioteca, como qualquer aplicação; a biblioteca nunca depende dele;
 * a CLI não reimplementa lógica que pertence à biblioteca. Se precisar de algo que a biblioteca não expõe, a mudança é feita na biblioteca, na camada responsável;
-* instalação via `cargo install elephant-cli`.
+* instalação via `cargo install elephant --features cli`.
 
-`elephant-cli` não adiciona dependências além de `elephant` e do runtime já usado por ele (arquitetura, seção 27):
+A CLI não adiciona dependências além das que `elephant` já tem (arquitetura, seção 27):
 
 * o parsing de argumentos é próprio, limitado aos subcomandos e opções documentados;
 * o console lê linhas da entrada padrão, sem edição avançada de linha. Histórico com setas e autocomplete ficam fora do escopo.
@@ -215,7 +215,7 @@ Não implemente:
 
 ## CLI
 
-* [x] O crate `elephant-cli` existe e instala o executável `elephant`.
+* [x] A feature `cli` do crate `elephant` instala o executável `elephant`.
 * [x] `elephant` não é dependência da biblioteca.
 * [x] A configuração segue a ordem documentada.
 * [x] A senha nunca é impressa.
@@ -254,7 +254,7 @@ Não implemente:
 
 O milestone está completo quando, contra um PostgreSQL real, um usuário consegue:
 
-1. instalar `elephant-cli`;
+1. instalar a CLI (`cargo install elephant --features cli`);
 2. puxar o schema de um banco existente para structs Rust que compilam;
 3. criar, aplicar, listar e reverter migrations;
 4. abrir o console, listar e descrever tabelas, executar SQL e cancelar uma query longa com `Ctrl-C`.
@@ -276,12 +276,12 @@ Com este milestone, o roadmap inicial do Elephant está completo.
 
 ## Crate e dependências
 
-* `elephant-cli` (versão 0.1.0, executável `elephant`) é membro do workspace e de `default-members`, então `cargo test` no workspace testa a CLI. A biblioteca não depende dele.
-* **Dependências:** apenas `elephant`, com as features `migrate` (que liga `introspection`) e `tls` (para bancos que exigem TLS), e `tokio`, com `rt`, `sync`, `time` e `signal`.
+* **Um crate só.** A CLI foi escrita primeiro como o crate `elephant-cli` e depois unificada no `elephant`: um binário (`src/bin/elephant/`) com `required-features = ["cli"]`. O usuário escolhe o que quer pelas features, como no resto da biblioteca, e há um nome só para instalar e publicar. `elephant-macros` continua separado porque o Rust exige que macros procedurais sejam um crate próprio.
+* **Dependências:** a feature `cli` liga `migrate` (que liga `introspection`), `tls` (para bancos que exigem TLS) e a feature `signal` do `tokio`.
   * `signal` é a única novidade. Ela traz o crate `signal-hook-registry` (do próprio ecossistema tokio) para tratar Ctrl-C sem encerrar o processo. A biblioteca padrão não tem API de sinais, e fazer isso à mão exigiria FFI `unsafe` por plataforma.
   * `tokio::select!` (feature `macros`) não é usado; a corrida entre query e Ctrl-C é um `poll_fn`.
   * O parsing de argumentos, o subconjunto de TOML, a formatação de tabelas e a saída JSON são código próprio.
-  * As dev-dependencies (`chrono`, `uuid`, `rust_decimal`, `serde_json` e as features de tipos do `elephant`) só existem para compilar o código gerado no snapshot do `schema pull`.
+  * O teste `cli_generated` compila o código gerado no snapshot do `schema pull` e por isso exige as features de tipos (`uuid`, `chrono`, `rust_decimal`, `serde_json`).
 
 ## O que a biblioteca ganhou
 
