@@ -16,6 +16,12 @@ All notable changes to Elephant are documented in this file.
 - `migration::split_statements`.
 - `DatabaseSchema::to_json` and `from_json`.
 - `Display` for `ConnectOptions`, without the password.
+- `elephant-macros` and `elephant-cli` are published on crates.io, released
+  together with `elephant`.
+
+### Changed
+
+- The minimum supported Rust version is 1.89 (`rust-version`).
 
 ## [0.0.10]
 

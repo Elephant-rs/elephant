@@ -1,5 +1,9 @@
 # 🐘 Elephant
 
+[![crates.io](https://img.shields.io/crates/v/elephant.svg)](https://crates.io/crates/elephant)
+[![docs.rs](https://docs.rs/elephant/badge.svg)](https://docs.rs/elephant)
+[![CI](https://github.com/Elephant-rs/elephant/actions/workflows/ci.yml/badge.svg)](https://github.com/Elephant-rs/elephant/actions/workflows/ci.yml)
+
 **A PostgreSQL-first, type-safe query builder and async driver for Rust.**
 
 Write queries in Rust that read like SQL, check them at compile time, and run them on a driver built for PostgreSQL alone: no `libpq`, no other databases, no generic SQL abstraction in the way.
@@ -32,15 +36,15 @@ ORDER BY "users"."name" ASC LIMIT 20
 
 ## Install
 
-Elephant is not yet published on crates.io. Add it from Git:
-
 ```toml
 [dependencies]
-elephant = { git = "https://github.com/Elephant-rs/elephant" }
+elephant = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-It needs Rust 1.85+ (edition 2024) and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
+Optional features go in the same line, for example `elephant = { version = "0.1", features = ["tls", "chrono", "uuid"] }`.
+
+It needs Rust 1.89+ and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
 
 ## Quick start
 
@@ -131,7 +135,7 @@ The executor can be the pool (`&db`), a pooled or plain connection, a transactio
 ## Migrations and the CLI
 
 ```bash
-cargo install --git https://github.com/Elephant-rs/elephant elephant-cli
+cargo install elephant-cli
 export DATABASE_URL=postgres://app:secret@localhost:5432/app
 
 elephant migrate new create_users    # migrations/<version>_create_users/{up,down}.sql
@@ -171,7 +175,7 @@ Rules that hold across the whole API, to generate correct Elephant code:
 - [Architecture](docs/architecture.md): layers and design decisions
 - [Roadmap](docs/milestones/README.md): what each milestone delivered
 - [Changelog](CHANGELOG.md)
-- `cargo doc --open`: API reference with examples
+- [docs.rs/elephant](https://docs.rs/elephant): API reference with examples
 
 ## Development
 
@@ -184,6 +188,16 @@ eval "$(scripts/test-postgres.sh start --tls)"     # isolated PostgreSQL on port
 cargo test --workspace --all-features -- --include-ignored
 scripts/test-postgres.sh stop
 ```
+
+### Releasing
+
+The three crates (`elephant-macros`, `elephant`, `elephant-cli`) share one version.
+
+1. Set the new version in the three `Cargo.toml` files and the dependencies between them, and add a `## [x.y.z]` entry to `CHANGELOG.md`.
+2. Run `scripts/release-check.sh x.y.z`.
+3. Commit, then push a tag: `git tag vx.y.z && git push origin vx.y.z`.
+
+The [release workflow](.github/workflows/release.yml) runs CI, publishes the crates in dependency order and creates the GitHub release from the changelog entry.
 
 ## License
 
