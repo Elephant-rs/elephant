@@ -28,6 +28,48 @@
 //! # Ok(()) }
 //! ```
 //!
+//! # Running
+//!
+//! `cargo add elephant` is all a program needs: `#[elephant::main]` starts
+//! the async runtime Elephant runs on (Tokio), and `#[elephant::test]`
+//! does the same for each test. Applications that already use
+//! `#[tokio::main]`, such as web servers, keep it; both work.
+//!
+//! ```
+//! use elephant::{Elephant, Table};
+//!
+//! #[derive(Table)]
+//! #[table(name = "users")]
+//! pub struct User {
+//!     pub id: i64,
+//!     pub name: String,
+//! }
+//!
+//! #[elephant::main]
+//! async fn main() -> Result<(), elephant::Error> {
+//!     let query = Elephant::new().select(User::name).from(User::table());
+//!     println!("{}", query.to_sql()?.sql);
+//!     Ok(())
+//! }
+//! ```
+//!
+//! The function must be `async`, and `main` takes no arguments:
+//!
+//! ```compile_fail
+//! #[elephant::main]
+//! fn main() {}
+//! ```
+//!
+//! ```compile_fail
+//! #[elephant::main]
+//! async fn main(arguments: Vec<String>) {}
+//! ```
+//!
+//! ```compile_fail
+//! #[elephant::test(flavor = "multi_thread")]
+//! async fn configured() {}
+//! ```
+//!
 //! # Start here
 //!
 //! The [`guide`] explains Elephant task by task, with examples that are
@@ -248,6 +290,8 @@ mod pool;
 mod postgres;
 mod protocol;
 mod query;
+#[cfg(feature = "runtime")]
+mod runtime;
 mod schema;
 mod transaction;
 mod transport;
@@ -268,6 +312,8 @@ pub use transaction::{
 
 #[cfg(feature = "derive")]
 pub use elephant_macros::{PgEnum, Table};
+#[cfg(feature = "runtime")]
+pub use elephant_macros::{main, test};
 pub use postgres::{CompileError, CompiledQuery, Parameter};
 pub use protocol::ProtocolError;
 pub use query::{
@@ -301,6 +347,11 @@ pub mod __private {
     pub use crate::decode::value::sealed::Decode as DecodeSealed;
     pub use crate::schema::sql_type::sealed::PostgresType as PostgresTypeSealed;
     pub use crate::value::sealed::Sealed as ValueSealed;
+
+    #[cfg(feature = "runtime")]
+    pub mod runtime {
+        pub use crate::runtime::{block_on_main, block_on_test};
+    }
 
     /// Decodes a PostgreSQL enum value, whose binary form is its label.
     /// Enum type OIDs differ per database, so the label is what is checked.

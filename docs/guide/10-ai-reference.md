@@ -4,32 +4,35 @@ A dense reference of the whole API, for AI assistants generating Elephant code a
 
 ## Rules
 
-1. Import from the crate root: `use elephant::{Database, Elephant, PoolOptions, Table, ...};`. Functions (`count`, `sum`, `coalesce`, `excluded`, `exists`, `row_number`, ...) are root items too.
-2. A table is a struct with `#[derive(Table)]` and a **required** `#[table(name = "...")]`. Nullable columns are `Option<T>` fields. Columns are associated constants: `User::email` is a `Column<String>`; the table is `User::table()`.
-3. Every query starts from `Elephant::new()` (a unit struct with no state). Building a query does no I/O.
-4. Run a query with `.all(&db)`, `.one(&db)`, `.optional(&db)` or `.execute(&db)`, and `.await` it. `.all_as::<T>()`, `.one_as::<T>()`, `.optional_as::<T>()` decode into a struct or tuple.
-5. The filter method is **`where_`** (trailing underscore). Comparisons: `eq ne gt gte lt lte between in_ in_subquery eq_any ne_all is_null is_not_null like ilike`; combine with `.and(..)`, `.or(..)`, `!expr`.
-6. Inserts and updates take **assignments**: `Column.set(value)`; several in a tuple: `.values((A.set(1), B.set(2)))`, `.set((A.set(1), B.set(2)))`.
-7. `UPDATE` and `DELETE` must have `.where_(..)` or an explicit `.all_rows()`; otherwise `.execute` does not exist.
-8. Conflict targets and `excluded` take **references**: `.on_conflict(&User::email)`, `excluded(&User::name)`.
-9. Values are always parameters. Never build SQL with `format!`. For SQL the builder lacks, use `Elephant::new().raw("... $1 ...").bind(value)`.
-10. Transactions: `let mut tx = db.transaction().await?;` run queries with `&mut tx`; `tx.commit().await?`. Dropping without commit rolls back.
-11. Errors are `elephant::Error`. Database errors: `error.as_database_error()` then `.code()` (SQLSTATE, e.g. `"23505"`) and `.constraint()`.
-12. There is no ORM layer: no `save()`, `find()`, relations or lazy loading. Joins are written with an explicit `ON`.
+1. Dependencies: `cargo add elephant` is enough. Start the runtime with `#[elephant::main] async fn main()` and write async tests with `#[elephant::test]`. Do not add Tokio just for that; if the project already has `#[tokio::main]` (axum, actix), keep it.
+2. Import from the crate root: `use elephant::{Database, Elephant, PoolOptions, Table, ...};`. Functions (`count`, `sum`, `coalesce`, `excluded`, `exists`, `row_number`, ...) are root items too.
+3. A table is a struct with `#[derive(Table)]` and a **required** `#[table(name = "...")]`. Nullable columns are `Option<T>` fields. Columns are associated constants: `User::email` is a `Column<String>`; the table is `User::table()`.
+4. Every query starts from `Elephant::new()` (a unit struct with no state). Building a query does no I/O.
+5. Run a query with `.all(&db)`, `.one(&db)`, `.optional(&db)` or `.execute(&db)`, and `.await` it. `.all_as::<T>()`, `.one_as::<T>()`, `.optional_as::<T>()` decode into a struct or tuple.
+6. The filter method is **`where_`** (trailing underscore). Comparisons: `eq ne gt gte lt lte between in_ in_subquery eq_any ne_all is_null is_not_null like ilike`; combine with `.and(..)`, `.or(..)`, `!expr`.
+7. Inserts and updates take **assignments**: `Column.set(value)`; several in a tuple: `.values((A.set(1), B.set(2)))`, `.set((A.set(1), B.set(2)))`.
+8. `UPDATE` and `DELETE` must have `.where_(..)` or an explicit `.all_rows()`; otherwise `.execute` does not exist.
+9. Conflict targets and `excluded` take **references**: `.on_conflict(&User::email)`, `excluded(&User::name)`.
+10. Values are always parameters. Never build SQL with `format!`. For SQL the builder lacks, use `Elephant::new().raw("... $1 ...").bind(value)`.
+11. Transactions: `let mut tx = db.transaction().await?;` run queries with `&mut tx`; `tx.commit().await?`. Dropping without commit rolls back.
+12. Errors are `elephant::Error`. Database errors: `error.as_database_error()` then `.code()` (SQLSTATE, e.g. `"23505"`) and `.constraint()`.
+13. There is no ORM layer: no `save()`, `find()`, relations or lazy loading. Joins are written with an explicit `ON`.
 
 ## Setup
 
 ```rust,no_run
 use elephant::{Database, PoolOptions};
 
-# async fn example() -> Result<(), elephant::Error> {
-let db = Database::connect(
-    PoolOptions::new().max_connections(10),
-    &std::env::var("DATABASE_URL").unwrap(),
-)
-.await?;
-// Clone `db` into handlers / application state; it is a shared pool.
-# Ok(()) }
+#[elephant::main]
+async fn main() -> Result<(), elephant::Error> {
+    let db = Database::connect(
+        PoolOptions::new().max_connections(10),
+        &std::env::var("DATABASE_URL").unwrap(),
+    )
+    .await?;
+    // Clone `db` into handlers / application state; it is a shared pool.
+    Ok(())
+}
 ```
 
 ## Recipes
@@ -187,6 +190,7 @@ let rows: Vec<(i64, String)> = sql
 | decode a nullable or left-joined column as `T` | decode it as `Option<T>` |
 | `.one()` for a row that may not exist | `.optional()` |
 | `u32`/`u64` fields | `i32`/`i64` |
+| add `tokio` only for `#[tokio::main]` | `#[elephant::main]` / `#[elephant::test]` |
 | invent methods like `User::find`, `user.save()`, `.include(..)` | write the query |
 | guess the table name | always write `#[table(name = "...")]` |
 | keep a `Connection` per request | use the pool, `&db` |

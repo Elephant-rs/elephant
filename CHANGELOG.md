@@ -2,6 +2,16 @@
 
 All notable changes to Elephant are documented in this file.
 
+## [0.2.0]
+
+### Added
+
+- `#[elephant::main]` and `#[elephant::test]`: start the Tokio runtime for
+  a program or a test, so `cargo add elephant` is the only dependency an
+  application needs. They are in the new `runtime` feature, on by default;
+  applications that already use `#[tokio::main]` can keep it and turn the
+  feature off.
+
 ## [0.1.0]
 
 ### Added

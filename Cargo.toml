@@ -1,6 +1,6 @@
 [package]
 name = "elephant"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 rust-version = "1.89"
 description = "A PostgreSQL-first, type-safe query builder and async driver for Rust"
@@ -16,8 +16,12 @@ members = ["elephant-macros"]
 default-members = [".", "elephant-macros"]
 
 [features]
-default = ["derive"]
+default = ["derive", "runtime"]
 derive = ["dep:elephant-macros"]
+# #[elephant::main] and #[elephant::test]: start the Tokio runtime without
+# a direct Tokio dependency. Turn it off when the application already uses
+# #[tokio::main].
+runtime = ["dep:elephant-macros", "tokio/rt-multi-thread"]
 tls = ["dep:rustls", "dep:tokio-rustls", "dep:webpki-roots", "dep:ring"]
 tracing = ["dep:tracing"]
 uuid = ["dep:uuid"]
@@ -39,7 +43,7 @@ required-features = ["cli"]
 features = ["tls", "tracing", "uuid", "chrono", "rust_decimal", "serde_json", "migrate"]
 
 [dependencies]
-elephant-macros = { path = "elephant-macros", version = "0.1.0", optional = true }
+elephant-macros = { path = "elephant-macros", version = "0.2.0", optional = true }
 chrono = { version = "0.4", default-features = false, optional = true }
 getrandom = "0.4.4"
 rust_decimal = { version = "1", default-features = false, features = ["std"], optional = true }
@@ -81,6 +85,10 @@ required-features = ["derive", "introspection"]
 [[test]]
 name = "migration"
 required-features = ["derive", "migrate"]
+
+[[test]]
+name = "runtime"
+required-features = ["runtime"]
 
 [[test]]
 name = "cli"

@@ -98,7 +98,7 @@ Use `verify-full` in production. Without the `tls` feature, a mode that requires
 
 - `connect_timeout` limits establishing a connection; `acquire_timeout` limits waiting for one from the pool.
 - `statement_timeout` limits each statement. When it expires, Elephant asks the server to cancel the statement and returns [`ConnectionError::StatementTimeout`](crate::ConnectionError::StatementTimeout).
-- Any query can be stopped with a [`CancelToken`](crate::CancelToken), from another task:
+- Any query can be stopped with a [`CancelToken`](crate::CancelToken), from another task (spawning tasks and timers is Tokio's API, so this example uses `tokio` as a dependency):
 
 ```rust,no_run
 # use elephant::{Connection, Elephant};
