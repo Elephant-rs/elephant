@@ -5,6 +5,7 @@ use std::fs;
 use std::io::Write;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Output, Stdio};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 struct Run {
@@ -83,8 +84,12 @@ fn password_in_url() -> Option<String> {
     Some(format!(":{password}@"))
 }
 
+/// Runs one statement through the console. Each call gets its own
+/// directory: tests run in parallel, and `scratch` empties the directory.
 fn sql(statement: &str) {
-    let run = elephant(&scratch("sql"), &["console"], &format!("{statement};\n"));
+    static CALLS: AtomicUsize = AtomicUsize::new(0);
+    let directory = scratch(&format!("sql-{}", CALLS.fetch_add(1, Ordering::Relaxed)));
+    let run = elephant(&directory, &["console"], &format!("{statement};\n"));
     assert_eq!(run.code, 0, "{statement}: {}", run.stderr);
 }
 
