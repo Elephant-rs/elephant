@@ -1200,6 +1200,24 @@ typed result
 
 Do not use integration tests where a smaller unit test provides clearer failure information.
 
+## PostgreSQL-backed tests
+
+Tests that need a PostgreSQL server:
+
+* are marked `#[ignore = "requires PostgreSQL"]`, so `cargo test` passes without a server;
+* read the server URL from `ELEPHANT_TEST_DATABASE_URL`;
+* use temporary tables (`CREATE TEMP TABLE`) or unique names, so they are independent and can run in parallel.
+
+`scripts/test-postgres.sh` runs an isolated, temporary PostgreSQL instance with `initdb`, on its own port and data directory, without touching any existing cluster. Its `pg_hba.conf` requires `scram-sha-256`, and it creates one role per other authentication method (`elephant_md5`, `elephant_password`, `elephant_trust`) for the authentication tests.
+
+```bash
+eval "$(scripts/test-postgres.sh start)"
+cargo test -- --ignored
+scripts/test-postgres.sh stop
+```
+
+The script needs the PostgreSQL server binaries (`initdb`, `pg_ctl`). Set `PG_BIN` if they are not on `PATH` or under `/usr/lib/postgresql/*/bin`.
+
 ---
 
 # 45. Regression Tests
