@@ -4,6 +4,10 @@ version = "0.1.0"
 edition = "2024"
 description = "Derive macros for Elephant. Use them through the elephant crate."
 license = "MIT"
+rust-version = "1.89"
+repository = "https://github.com/Elephant-rs/elephant"
+keywords = ["postgres", "postgresql", "derive"]
+categories = ["database"]
 
 [lib]
 proc-macro = true

@@ -6,7 +6,8 @@ All notable changes to Elephant are documented in this file.
 
 ### Added
 
-- `elephant-cli`, the `elephant` executable:
+- The `elephant` executable, behind the `cli` feature (off by default;
+  `cargo install elephant --features cli`):
   - `migrate` (run, `status`, `new`, `revert`, `generate`);
   - `schema pull` and `schema diff`;
   - the Elephant Console: SQL and inspection commands, Ctrl-C
@@ -16,6 +17,16 @@ All notable changes to Elephant are documented in this file.
 - `migration::split_statements`.
 - `DatabaseSchema::to_json` and `from_json`.
 - `Display` for `ConnectOptions`, without the password.
+- The guide (`elephant::guide` on docs.rs, `docs/guide/` in the repository):
+  getting started, schema, select, mutations, execution, types,
+  connections, errors, migrations and an AI reference, with every example
+  compiled as a doctest.
+- `elephant-macros` is published on crates.io with `elephant`, at the same
+  version. Users never add it: the `derive` feature brings it in.
+
+### Changed
+
+- The minimum supported Rust version is 1.89 (`rust-version`).
 
 ## [0.0.10]
 

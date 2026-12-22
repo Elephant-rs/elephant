@@ -1425,7 +1425,7 @@ Migration logic remains separate from runtime query construction: the query buil
 
 # 38. CLI
 
-The CLI is the `elephant-cli` crate, which installs the `elephant` executable (`cargo install elephant-cli`). It is a tooling layer:
+The CLI is the `elephant` executable, a binary target of the `elephant` crate behind the `cli` feature, which is off by default (`cargo install elephant --features cli`). It is a tooling layer:
 
 ```text
 elephant migrate                 apply pending migrations
@@ -1442,11 +1442,11 @@ Subcommands are separate words (`migrate status`), following the usual conventio
 
 Rules:
 
-* `elephant-cli` depends on `elephant`; `elephant` and its lower layers never depend on the CLI;
+* the binary (`src/bin/elephant/`) uses only the library's public API, like any application; the library never depends on the binary, and none of its code is compiled without the `cli` feature;
 * the CLI orchestrates library components and does not reimplement them. What it needed from the library was added to the responsible layer: text-format, row-limited queries (`Connection::query_text`, client layer), SQL statement splitting (`migration::split_statements`), a password-free `Display` for `ConnectOptions`, and the schema model as JSON (`introspection`);
 * the connection comes from `--database-url`, then `DATABASE_URL`, then `elephant.toml` (a `key = "value"` subset of TOML read by the CLI). No `.env` file is read. The password is never printed;
 * the declared schema reaches the CLI as JSON exported by the application (`DatabaseSchema::declared(...).to_json()`), so the CLI never compiles or loads application code;
-* argument parsing, the configuration file, tables and JSON output are the CLI's own code. Its only dependencies are `elephant` and `tokio`, the runtime `elephant` already uses (with the `signal` feature for Ctrl-C).
+* argument parsing, the configuration file, tables and JSON output are the CLI's own code. It adds no dependency: the `cli` feature turns on `migrate`, `tls` and tokio's `signal` feature (for Ctrl-C), which only the binary uses.
 
 ---
 
@@ -1607,6 +1607,8 @@ Files and modules should only be introduced when their responsibility exists.
 
 Code organization standards are defined in `docs/development.md`.
 
+**Decision: user guides are a documentation-only module.** The guides live in `docs/guide/*.md` and are included in rustdoc as `elephant::guide`, a module that holds no code and is compiled only for documentation and doctests (`cfg(any(doc, doctest))`). One source serves GitHub and docs.rs, and every example in the guides is a doctest, so the guides fail CI when they stop matching the API. Pages that need optional features are compiled only with those features, which docs.rs enables through `package.metadata.docs.rs`.
+
 ---
 
 # 43. Future Module Boundaries
@@ -1643,8 +1645,7 @@ elephant/
 ├── elephant-macros
 ├── elephant-postgres
 ├── elephant-protocol
-├── elephant-pool
-└── elephant-cli
+└── elephant-pool
 ```
 
 This split is not an initial architectural requirement.
@@ -1662,7 +1663,7 @@ Until then, prefer a single cohesive crate.
 
 Introspection and migrations stay in the `elephant` crate, behind features: they need crate-internal access (the simple query protocol and identifier quoting) and add no dependency, so a separate crate would only add a public surface to keep stable.
 
-The workspace holds three crates: `elephant`, `elephant-macros` (procedural macros must be their own crate) and `elephant-cli` (an executable whose tooling code and `tokio` signal handling do not belong in the library).
+**Decision: one crate, with features.** Users depend on `elephant` alone and turn on what they need (`derive`, `tls`, `migrate`, `cli`, ...). The workspace has a second crate only because Rust requires it: procedural macros must be compiled as their own crate (`elephant-macros`). It is an implementation detail, pulled in by the `derive` feature and never added by users. The CLI is a binary target of `elephant` behind the `cli` feature, not a crate, so it needs no separate installation name or release.
 
 ---
 

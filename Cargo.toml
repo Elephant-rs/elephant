@@ -2,13 +2,18 @@
 name = "elephant"
 version = "0.1.0"
 edition = "2024"
-description = "A type-safe PostgreSQL query builder for Rust"
+rust-version = "1.89"
+description = "A PostgreSQL-first, type-safe query builder and async driver for Rust"
 license = "MIT"
 repository = "https://github.com/Elephant-rs/elephant"
+readme = "README.md"
+keywords = ["postgres", "postgresql", "sql", "query-builder", "database"]
+categories = ["database", "asynchronous", "command-line-utilities"]
+exclude = [".github/"]
 
 [workspace]
-members = ["elephant-macros", "elephant-cli"]
-default-members = [".", "elephant-macros", "elephant-cli"]
+members = ["elephant-macros"]
+default-members = [".", "elephant-macros"]
 
 [features]
 default = ["derive"]
@@ -21,6 +26,17 @@ rust_decimal = ["dep:rust_decimal"]
 serde_json = ["dep:serde_json", "dep:serde"]
 introspection = []
 migrate = ["introspection"]
+# The `elephant` executable: migrations, schema tools and the console.
+# Install it with `cargo install elephant --features cli`.
+cli = ["migrate", "tls", "tokio/signal"]
+
+[[bin]]
+name = "elephant"
+path = "src/bin/elephant/main.rs"
+required-features = ["cli"]
+
+[package.metadata.docs.rs]
+features = ["tls", "tracing", "uuid", "chrono", "rust_decimal", "serde_json", "migrate"]
 
 [dependencies]
 elephant-macros = { path = "elephant-macros", version = "0.1.0", optional = true }
@@ -65,6 +81,14 @@ required-features = ["derive", "introspection"]
 [[test]]
 name = "migration"
 required-features = ["derive", "migrate"]
+
+[[test]]
+name = "cli"
+required-features = ["cli", "derive"]
+
+[[test]]
+name = "cli_generated"
+required-features = ["derive", "uuid", "chrono", "rust_decimal", "serde_json"]
 
 [[test]]
 name = "observability"

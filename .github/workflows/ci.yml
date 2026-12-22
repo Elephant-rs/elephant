@@ -4,6 +4,7 @@ on:
   push:
     branches: [main]
   pull_request:
+  workflow_call:
 
 concurrency:
   group: ci-${{ github.ref }}
@@ -30,6 +31,24 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: clippy (no default features)
         run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
+      # Builds the crates as crates.io would receive them.
+      - name: package
+        run: cargo package --workspace
+      # The documentation as docs.rs builds it (package.metadata.docs.rs),
+      # with broken links as errors.
+      - name: docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --features "tls tracing uuid chrono rust_decimal serde_json migrate"
+
+  msrv:
+    name: Rust 1.89 (rust-version)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.89
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo check --workspace --all-targets --all-features
 
   test:
     name: tests on PostgreSQL ${{ matrix.postgres }}

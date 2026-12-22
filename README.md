@@ -1,5 +1,9 @@
 # 🐘 Elephant
 
+[![crates.io](https://img.shields.io/crates/v/elephant.svg)](https://crates.io/crates/elephant)
+[![docs.rs](https://docs.rs/elephant/badge.svg)](https://docs.rs/elephant)
+[![CI](https://github.com/Elephant-rs/elephant/actions/workflows/ci.yml/badge.svg)](https://github.com/Elephant-rs/elephant/actions/workflows/ci.yml)
+
 **A PostgreSQL-first, type-safe query builder and async driver for Rust.**
 
 Write queries in Rust that read like SQL, check them at compile time, and run them on a driver built for PostgreSQL alone: no `libpq`, no other databases, no generic SQL abstraction in the way.
@@ -32,15 +36,15 @@ ORDER BY "users"."name" ASC LIMIT 20
 
 ## Install
 
-Elephant is not yet published on crates.io. Add it from Git:
-
 ```toml
 [dependencies]
-elephant = { git = "https://github.com/Elephant-rs/elephant" }
+elephant = "0.1"
 tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
 ```
 
-It needs Rust 1.85+ (edition 2024) and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
+One crate, everything opt-in: turn on only the features you use, for example `elephant = { version = "0.1", features = ["tls", "chrono", "uuid"] }`.
+
+It needs Rust 1.89+ and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
 
 ## Quick start
 
@@ -125,13 +129,14 @@ The executor can be the pool (`&db`), a pooled or plain connection, a transactio
 | `tracing` | spans and events for queries, connections and the pool |
 | `introspection` | read a schema from `pg_catalog` and diff it against your structs |
 | `migrate` | versioned SQL migrations, embeddable in your binary |
+| `cli` | the `elephant` command line (see below); adds nothing to your build when off |
 
 `interval`, arrays (`Vec<T>`) and PostgreSQL enums need no feature.
 
 ## Migrations and the CLI
 
 ```bash
-cargo install --git https://github.com/Elephant-rs/elephant elephant-cli
+cargo install elephant --features cli
 export DATABASE_URL=postgres://app:secret@localhost:5432/app
 
 elephant migrate new create_users    # migrations/<version>_create_users/{up,down}.sql
@@ -156,7 +161,7 @@ Run `elephant --help` for every option. The CLI reads its configuration from `--
 
 ## For AI assistants
 
-Rules that hold across the whole API, to generate correct Elephant code:
+The [AI reference](https://docs.rs/elephant/latest/elephant/guide/ai_reference/) has the full rules, recipes and mistakes to avoid. The essentials:
 
 - Start every query from `Elephant::new()`. A query only touches the database when `.all`, `.one`, `.optional` or `.execute` is awaited.
 - Columns are associated constants of the derived struct: `User::email` is a `Column<String>`. Build predicates from them: `.eq`, `.ne`, `.gt`, `.gte`, `.lt`, `.lte`, `.like`, `.is_null`, `.and`, `.or`.
@@ -168,10 +173,12 @@ Rules that hold across the whole API, to generate correct Elephant code:
 
 ## Documentation
 
+- **[Guide](https://docs.rs/elephant/latest/elephant/guide/)**: Elephant task by task, from the first query to migrations, with examples compiled on every release. Also readable here in [`docs/guide/`](docs/guide/README.md).
+- **[AI reference](https://docs.rs/elephant/latest/elephant/guide/ai_reference/)**: the whole API, rules and recipes on one page. Point your AI assistant at it.
+- [API reference](https://docs.rs/elephant): every type and method
 - [Architecture](docs/architecture.md): layers and design decisions
 - [Roadmap](docs/milestones/README.md): what each milestone delivered
 - [Changelog](CHANGELOG.md)
-- `cargo doc --open`: API reference with examples
 
 ## Development
 
@@ -184,6 +191,16 @@ eval "$(scripts/test-postgres.sh start --tls)"     # isolated PostgreSQL on port
 cargo test --workspace --all-features -- --include-ignored
 scripts/test-postgres.sh stop
 ```
+
+### Releasing
+
+Users depend only on `elephant`. The derive macros live in `elephant-macros`, because Rust requires procedural macros to be their own crate; it is released with `elephant`, at the same version.
+
+1. Set the new version in both `Cargo.toml` files and in `elephant`'s dependency on `elephant-macros`, and add a `## [x.y.z]` entry to `CHANGELOG.md`.
+2. Run `scripts/release-check.sh x.y.z`.
+3. Commit, then push a tag: `git tag vx.y.z && git push origin vx.y.z`.
+
+The [release workflow](.github/workflows/release.yml) runs CI, publishes `elephant-macros` and then `elephant`, and creates the GitHub release from the changelog entry.
 
 ## License
 

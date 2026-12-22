@@ -1,5 +1,52 @@
-//! PostgreSQL-first, type-safe query construction, compilation and
-//! execution.
+//! PostgreSQL-first, type-safe query builder and async driver for Rust.
+//!
+//! Write queries in Rust that read like SQL, have the compiler check them,
+//! and run them on a driver built for PostgreSQL alone.
+//!
+//! ```no_run
+//! use elephant::{Database, Elephant, PoolOptions, Table};
+//!
+//! #[derive(Debug, Table)]
+//! #[table(name = "users")]
+//! pub struct User {
+//!     #[column(primary_key, identity)]
+//!     pub id: i64,
+//!     pub name: String,
+//!     pub email: String,
+//! }
+//!
+//! # async fn example() -> Result<(), elephant::Error> {
+//! let db = Database::connect(PoolOptions::new(), "postgres://app@localhost/app").await?;
+//!
+//! let users: Vec<User> = Elephant::new()
+//!     .select_all()
+//!     .from(User::table())
+//!     .where_(User::email.ilike("%@example.com"))
+//!     .order_by(User::name.asc())
+//!     .all_as(&db)
+//!     .await?;
+//! # Ok(()) }
+//! ```
+//!
+//! # Start here
+//!
+//! The [`guide`] explains Elephant task by task, with examples that are
+//! compiled with every release:
+//!
+//! | Guide | For |
+//! |---|---|
+//! | [Getting started](guide::getting_started) | install, connect, first queries |
+//! | [Schema](guide::schema) | `#[derive(Table)]`, `#[derive(PgEnum)]`, tables by hand |
+//! | [Select](guide::select) | filters, joins, aggregates, subqueries, CTEs, windows, locking |
+//! | [Mutations](guide::mutations) | insert, upsert, update, delete, `RETURNING` |
+//! | [Execution](guide::execution) | running queries, mapping rows, raw SQL, transactions |
+//! | [Types](guide::types) | Rust ↔ PostgreSQL types, JSON, arrays, dates |
+//! | [Connections](guide::connections) | URLs, TLS, the pool, timeouts, `LISTEN`, `COPY` |
+//! | [Errors](guide::errors) | run-time errors, SQLSTATE, compile errors and their fixes |
+//! | [Migrations](guide::migrations) | migrations, schema diff, the `elephant` CLI |
+//! | [AI reference](guide::ai_reference) | the whole API on one page, for AI assistants |
+//!
+//! The rest of this page summarizes the derive macros and features.
 //!
 //! # Deriving tables
 //!
@@ -178,6 +225,10 @@
 //! |---|---|---|
 //! | `introspection` | [`introspection`] | read a schema from `pg_catalog`, compare it with `#[derive(Table)]` structs, render DDL |
 //! | `migrate` | [`migration`] | versioned SQL migrations: run, revert, status, embed and draft from a diff |
+//!
+//! The `cli` feature builds the `elephant` executable (migrations, schema
+//! pull and diff, and an SQL console) and adds nothing to the library:
+//! `cargo install elephant --features cli`.
 
 mod ast;
 mod client;
@@ -185,6 +236,8 @@ mod crypto;
 mod decode;
 mod error;
 mod execution;
+#[cfg(any(doc, doctest))]
+pub mod guide;
 #[cfg(feature = "introspection")]
 pub mod introspection;
 #[cfg(feature = "migrate")]
