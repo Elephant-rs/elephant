@@ -2,9 +2,14 @@
 name = "elephant"
 version = "0.1.0"
 edition = "2024"
-description = "A type-safe PostgreSQL query builder for Rust"
+rust-version = "1.89"
+description = "A PostgreSQL-first, type-safe query builder and async driver for Rust"
 license = "MIT"
 repository = "https://github.com/Elephant-rs/elephant"
+readme = "README.md"
+keywords = ["postgres", "postgresql", "sql", "query-builder", "database"]
+categories = ["database", "asynchronous"]
+exclude = [".github/"]
 
 [workspace]
 members = ["elephant-macros", "elephant-cli"]

@@ -4,6 +4,11 @@ version = "0.1.0"
 edition = "2024"
 description = "The elephant command: migrations, schema tools and the Elephant Console for PostgreSQL."
 license = "MIT"
+rust-version = "1.89"
+repository = "https://github.com/Elephant-rs/elephant"
+readme = "../README.md"
+keywords = ["postgres", "postgresql", "migrations", "cli", "database"]
+categories = ["command-line-utilities", "database"]
 
 [[bin]]
 name = "elephant"
