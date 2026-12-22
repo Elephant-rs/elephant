@@ -41,6 +41,7 @@ Elephant is one crate. Turn on what you use:
 | Feature | Adds |
 |---|---|
 | `derive` *(default)* | `#[derive(Table)]` and `#[derive(PgEnum)]` |
+| `runtime` *(default)* | `#[elephant::main]` and `#[elephant::test]`: start the async runtime without a direct Tokio dependency |
 | `tls` | TLS with rustls |
 | `uuid`, `chrono`, `rust_decimal`, `serde_json` | `uuid`, date/time, `numeric` and `json`/`jsonb` |
 | `tracing` | spans and events for queries, connections and the pool |

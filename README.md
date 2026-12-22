@@ -36,13 +36,13 @@ ORDER BY "users"."name" ASC LIMIT 20
 
 ## Install
 
-```toml
-[dependencies]
-elephant = "0.1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```bash
+cargo add elephant
 ```
 
-One crate, everything opt-in: turn on only the features you use, for example `elephant = { version = "0.1", features = ["tls", "chrono", "uuid"] }`.
+That is the only dependency you need: `#[elephant::main]` starts the async runtime. If your application already uses Tokio (axum, actix, ...), keep your `#[tokio::main]`; Elephant runs on it.
+
+One crate, everything opt-in: turn on only the features you use, for example `elephant = { version = "0.2", features = ["tls", "chrono", "uuid"] }`.
 
 It needs Rust 1.89+ and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
 
@@ -62,7 +62,7 @@ pub struct User {
     pub active: bool,
 }
 
-#[tokio::main]
+#[elephant::main]
 async fn main() -> Result<(), elephant::Error> {
     let db = Database::connect(
         PoolOptions::new().max_connections(10),
@@ -124,6 +124,7 @@ The executor can be the pool (`&db`), a pooled or plain connection, a transactio
 | Feature | Adds |
 |---|---|
 | `derive` *(default)* | `#[derive(Table)]` and `#[derive(PgEnum)]` |
+| `runtime` *(default)* | `#[elephant::main]` and `#[elephant::test]`, so you need no direct Tokio dependency |
 | `tls` | TLS with rustls (`sslmode=require`, `verify-full`, client certificates) |
 | `uuid`, `chrono`, `rust_decimal`, `serde_json` | `uuid`, date/time, `numeric` and `json`/`jsonb` types |
 | `tracing` | spans and events for queries, connections and the pool |

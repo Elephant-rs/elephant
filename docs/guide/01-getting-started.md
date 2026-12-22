@@ -2,15 +2,29 @@
 
 ## Install
 
-```toml
-[dependencies]
-elephant = "0.1"
-tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+```bash
+cargo add elephant
 ```
 
-Elephant needs Rust 1.89 or newer and PostgreSQL 15 or newer. It runs on Tokio.
+That is the only dependency a program needs. Elephant needs Rust 1.89 or newer and PostgreSQL 15 or newer.
 
-Add features as you need them, for example `elephant = { version = "0.1", features = ["tls", "chrono", "uuid"] }`. The [features table](crate::guide) lists them all.
+Elephant is async and runs on [Tokio](https://tokio.rs). `#[elephant::main]` starts the runtime for you, and `#[elephant::test]` does the same for each test:
+
+```rust
+#[elephant::main]
+async fn main() {
+    // await queries here
+}
+
+#[elephant::test]
+async fn finds_users() {
+    // await queries here
+}
+```
+
+If your application already uses Tokio, for example a web server with axum, keep its `#[tokio::main]` and `#[tokio::test]`: Elephant runs on that runtime, and you can turn the `runtime` feature off.
+
+Add features as you need them, for example `elephant = { version = "0.2", features = ["tls", "chrono", "uuid"] }`. The [features table](crate::guide) lists them all.
 
 ## Describe a table
 
@@ -49,7 +63,7 @@ pub struct User {
     pub bio: Option<String>,
 }
 
-#[tokio::main]
+#[elephant::main]
 async fn main() -> Result<(), elephant::Error> {
     // A pool of connections; share it (it is cheap to clone).
     let db = Database::connect(
