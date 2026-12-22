@@ -11,6 +11,7 @@ mod error;
 mod generate;
 mod literal;
 mod parse;
+mod runtime;
 
 use proc_macro::TokenStream;
 
@@ -44,6 +45,45 @@ pub fn derive_pg_enum(input: TokenStream) -> TokenStream {
 pub fn embed_migrations(input: TokenStream) -> TokenStream {
     match embed::expand(input) {
         Ok(migrations) => migrations,
+        Err(error) => error.into_compile_error(),
+    }
+}
+
+/// Runs an `async fn main` on a multi-threaded Tokio runtime, so a program
+/// needs no direct Tokio dependency to start one.
+///
+/// ```ignore
+/// #[elephant::main]
+/// async fn main() -> Result<(), elephant::Error> {
+///     // ...
+///     Ok(())
+/// }
+/// ```
+///
+/// Re-exported as `elephant::main` with the `runtime` feature.
+#[proc_macro_attribute]
+pub fn main(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    match runtime::expand(runtime::Entry::Main, attribute, item) {
+        Ok(function) => function,
+        Err(error) => error.into_compile_error(),
+    }
+}
+
+/// Runs an `async fn` test on a single-threaded Tokio runtime, a new one
+/// per test.
+///
+/// ```ignore
+/// #[elephant::test]
+/// async fn finds_users() {
+///     // ...
+/// }
+/// ```
+///
+/// Re-exported as `elephant::test` with the `runtime` feature.
+#[proc_macro_attribute]
+pub fn test(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    match runtime::expand(runtime::Entry::Test, attribute, item) {
+        Ok(function) => function,
         Err(error) => error.into_compile_error(),
     }
 }
