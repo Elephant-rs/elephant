@@ -1607,6 +1607,8 @@ Files and modules should only be introduced when their responsibility exists.
 
 Code organization standards are defined in `docs/development.md`.
 
+**Decision: user guides are a documentation-only module.** The guides live in `docs/guide/*.md` and are included in rustdoc as `elephant::guide`, a module that holds no code and is compiled only for documentation and doctests (`cfg(any(doc, doctest))`). One source serves GitHub and docs.rs, and every example in the guides is a doctest, so the guides fail CI when they stop matching the API. Pages that need optional features are compiled only with those features, which docs.rs enables through `package.metadata.docs.rs`.
+
 ---
 
 # 43. Future Module Boundaries

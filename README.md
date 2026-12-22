@@ -161,7 +161,7 @@ Run `elephant --help` for every option. The CLI reads its configuration from `--
 
 ## For AI assistants
 
-Rules that hold across the whole API, to generate correct Elephant code:
+The [AI reference](https://docs.rs/elephant/latest/elephant/guide/ai_reference/) has the full rules, recipes and mistakes to avoid. The essentials:
 
 - Start every query from `Elephant::new()`. A query only touches the database when `.all`, `.one`, `.optional` or `.execute` is awaited.
 - Columns are associated constants of the derived struct: `User::email` is a `Column<String>`. Build predicates from them: `.eq`, `.ne`, `.gt`, `.gte`, `.lt`, `.lte`, `.like`, `.is_null`, `.and`, `.or`.
@@ -173,10 +173,12 @@ Rules that hold across the whole API, to generate correct Elephant code:
 
 ## Documentation
 
+- **[Guide](https://docs.rs/elephant/latest/elephant/guide/)**: Elephant task by task, from the first query to migrations, with examples compiled on every release. Also readable here in [`docs/guide/`](docs/guide/README.md).
+- **[AI reference](https://docs.rs/elephant/latest/elephant/guide/ai_reference/)**: the whole API, rules and recipes on one page. Point your AI assistant at it.
+- [API reference](https://docs.rs/elephant): every type and method
 - [Architecture](docs/architecture.md): layers and design decisions
 - [Roadmap](docs/milestones/README.md): what each milestone delivered
 - [Changelog](CHANGELOG.md)
-- [docs.rs/elephant](https://docs.rs/elephant): API reference with examples
 
 ## Development
 

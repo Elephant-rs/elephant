@@ -17,6 +17,10 @@ All notable changes to Elephant are documented in this file.
 - `migration::split_statements`.
 - `DatabaseSchema::to_json` and `from_json`.
 - `Display` for `ConnectOptions`, without the password.
+- The guide (`elephant::guide` on docs.rs, `docs/guide/` in the repository):
+  getting started, schema, select, mutations, execution, types,
+  connections, errors, migrations and an AI reference, with every example
+  compiled as a doctest.
 - `elephant-macros` is published on crates.io with `elephant`, at the same
   version. Users never add it: the `derive` feature brings it in.
 

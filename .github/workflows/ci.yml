@@ -31,9 +31,15 @@ jobs:
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: clippy (no default features)
         run: cargo clippy --workspace --all-targets --no-default-features -- -D warnings
-      # Builds the three crates as crates.io would receive them.
+      # Builds the crates as crates.io would receive them.
       - name: package
         run: cargo package --workspace
+      # The documentation as docs.rs builds it (package.metadata.docs.rs),
+      # with broken links as errors.
+      - name: docs
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --no-deps --features "tls tracing uuid chrono rust_decimal serde_json migrate"
 
   msrv:
     name: Rust 1.89 (rust-version)
