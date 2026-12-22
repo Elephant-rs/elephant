@@ -2,7 +2,7 @@
 
 ## Status
 
-Planned
+Complete
 
 ## Target Version
 
@@ -1142,106 +1142,106 @@ Do not begin mutation support as part of this milestone.
 
 ## Query Builder
 
-* [ ] A public query-building entry point exists.
-* [ ] It requires no database connection.
-* [ ] Fluent SELECT construction is supported.
-* [ ] Query Builder lowers into AST rather than rendering SQL directly.
-* [ ] Query inspection is available through `to_sql()` or equivalent.
+* [x] A public query-building entry point exists.
+* [x] It requires no database connection.
+* [x] Fluent SELECT construction is supported.
+* [x] Query Builder lowers into AST rather than rendering SQL directly.
+* [x] Query inspection is available through `to_sql()` or equivalent.
 
 ## Projection
 
-* [ ] Single-column projection is supported.
-* [ ] Typed tuple projections are supported.
-* [ ] SELECT-all is explicit.
-* [ ] Projection information remains useful for future typed results.
+* [x] Single-column projection is supported.
+* [x] Typed tuple projections are supported.
+* [x] SELECT-all is explicit.
+* [x] Projection information remains useful for future typed results.
 
 ## Expressions
 
-* [ ] Typed value comparisons remain supported.
-* [ ] Column-to-column comparisons are supported.
-* [ ] Column-to-column comparisons do not create bindings.
-* [ ] AND is supported.
-* [ ] OR is supported.
-* [ ] NULL predicates are supported.
-* [ ] LIKE is supported for compatible types.
-* [ ] ILIKE is supported for compatible types.
-* [ ] ILIKE is rejected for incompatible types.
-* [ ] IN is supported.
-* [ ] Empty IN never generates `IN ()`.
+* [x] Typed value comparisons remain supported.
+* [x] Column-to-column comparisons are supported.
+* [x] Column-to-column comparisons do not create bindings.
+* [x] AND is supported.
+* [x] OR is supported.
+* [x] NULL predicates are supported.
+* [x] LIKE is supported for compatible types.
+* [x] ILIKE is supported for compatible types.
+* [x] ILIKE is rejected for incompatible types.
+* [x] IN is supported.
+* [x] Empty IN never generates `IN ()`.
 
 ## Query Features
 
-* [ ] ORDER BY is supported.
-* [ ] Multiple ORDER BY expressions are supported.
-* [ ] LIMIT is supported.
-* [ ] OFFSET is supported.
-* [ ] DISTINCT is supported.
-* [ ] DISTINCT ON is supported.
-* [ ] Table aliases are supported.
-* [ ] Expression aliases are supported.
+* [x] ORDER BY is supported.
+* [x] Multiple ORDER BY expressions are supported.
+* [x] LIMIT is supported.
+* [x] OFFSET is supported.
+* [x] DISTINCT is supported.
+* [x] DISTINCT ON is supported.
+* [x] Table aliases are supported.
+* [x] Expression aliases are supported.
 
 ## JOINs
 
-* [ ] INNER JOIN is supported.
-* [ ] LEFT JOIN is supported.
-* [ ] RIGHT JOIN is supported.
-* [ ] FULL JOIN is supported.
-* [ ] JOIN conditions use semantic expressions.
-* [ ] Compatible column types can be compared.
-* [ ] Clearly incompatible column comparisons are rejected.
+* [x] INNER JOIN is supported.
+* [x] LEFT JOIN is supported.
+* [x] RIGHT JOIN is supported.
+* [x] FULL JOIN is supported.
+* [x] JOIN conditions use semantic expressions.
+* [x] Compatible column types can be compared.
+* [x] Clearly incompatible column comparisons are rejected.
 
 ## Aggregation
 
-* [ ] GROUP BY is supported.
-* [ ] COUNT is supported.
-* [ ] SUM is supported.
-* [ ] AVG is supported.
-* [ ] MIN is supported.
-* [ ] MAX is supported.
-* [ ] Aggregate aliases are supported.
-* [ ] HAVING is supported.
-* [ ] Function representation remains extensible.
+* [x] GROUP BY is supported.
+* [x] COUNT is supported.
+* [x] SUM is supported.
+* [x] AVG is supported.
+* [x] MIN is supported.
+* [x] MAX is supported.
+* [x] Aggregate aliases are supported.
+* [x] HAVING is supported.
+* [x] Function representation remains extensible.
 
 ## Subqueries
 
-* [ ] Basic SELECT subqueries are supported.
-* [ ] Nested bindings use correct global parameter numbering.
-* [ ] Subquery compilation does not independently reset parameter numbering.
+* [x] Basic SELECT subqueries are supported.
+* [x] Nested bindings use correct global parameter numbering.
+* [x] Subquery compilation does not independently reset parameter numbering.
 
 ## Composition
 
-* [ ] Expressions can be reused and composed.
-* [ ] Common composition does not require excessive cloning.
-* [ ] Ownership remains understandable.
-* [ ] Query compilation remains deterministic.
+* [x] Expressions can be reused and composed.
+* [x] Common composition does not require excessive cloning.
+* [x] Ownership remains understandable.
+* [x] Query compilation remains deterministic.
 
 ## Architecture
 
-* [ ] Query construction performs no I/O.
-* [ ] Query Builder does not render SQL directly.
-* [ ] AST remains independent from Query Builder.
-* [ ] AST remains independent from PostgreSQL Compiler.
-* [ ] Compiler remains independent from execution.
-* [ ] No execution infrastructure was introduced.
-* [ ] No generic database dialect abstraction was introduced.
-* [ ] AST internals were not unnecessarily exposed publicly.
+* [x] Query construction performs no I/O.
+* [x] Query Builder does not render SQL directly.
+* [x] AST remains independent from Query Builder.
+* [x] AST remains independent from PostgreSQL Compiler.
+* [x] Compiler remains independent from execution.
+* [x] No execution infrastructure was introduced.
+* [x] No generic database dialect abstraction was introduced.
+* [x] AST internals were not unnecessarily exposed publicly.
 
 ## Testing
 
-* [ ] Required behavior tests exist.
-* [ ] Compile-time type guarantees are tested.
-* [ ] Incompatible operations are compile-tested.
-* [ ] Empty IN behavior is tested.
-* [ ] JOIN behavior is tested.
-* [ ] Aggregate behavior is tested.
-* [ ] Subquery parameter numbering is tested.
-* [ ] Deterministic compilation is tested.
+* [x] Required behavior tests exist.
+* [x] Compile-time type guarantees are tested.
+* [x] Incompatible operations are compile-tested.
+* [x] Empty IN behavior is tested.
+* [x] JOIN behavior is tested.
+* [x] Aggregate behavior is tested.
+* [x] Subquery parameter numbering is tested.
+* [x] Deterministic compilation is tested.
 
 ## Quality
 
-* [ ] `cargo fmt --check` passes.
-* [ ] `cargo clippy --all-targets --all-features -- -D warnings` passes.
-* [ ] `cargo test` passes.
+* [x] `cargo fmt --check` passes.
+* [x] `cargo clippy --all-targets --all-features -- -D warnings` passes.
+* [x] `cargo test` passes.
 
 ---
 

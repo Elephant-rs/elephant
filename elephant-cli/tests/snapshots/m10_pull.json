@@ -1,0 +1,244 @@
+{
+  "format": 1,
+  "coverage": {
+    "tables": true,
+    "foreign_keys": true,
+    "unique_constraints": true,
+    "check_constraints": true,
+    "indexes": true,
+    "enums": true,
+    "sequences": true,
+    "extensions": true
+  },
+  "tables": [
+    {
+      "schema": "m10_pull",
+      "name": "accounts",
+      "columns": [
+        {
+          "name": "id",
+          "type": "bigint",
+          "nullable": false,
+          "default": null,
+          "identity": "always",
+          "generated": null
+        },
+        {
+          "name": "email",
+          "type": "character varying(255)",
+          "nullable": false,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "nickname",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "status",
+          "type": "m10_pull.status",
+          "nullable": false,
+          "default": {
+            "sql": "'draft'::m10_pull.status"
+          },
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "nullable": false,
+          "default": {
+            "sql": "now()"
+          },
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "balance",
+          "type": "numeric(12,2)",
+          "nullable": false,
+          "default": {
+            "sql": "0"
+          },
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "external_id",
+          "type": "uuid",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "settings",
+          "type": "jsonb",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "tags",
+          "type": "text[]",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "type",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "Display Name",
+          "type": "text",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "location",
+          "type": "point",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "doubled",
+          "type": "bigint",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": {
+            "expression": "(id * 2)",
+            "stored": true
+          }
+        }
+      ],
+      "primary_key": {
+        "name": "accounts_pkey",
+        "columns": [
+          "id"
+        ]
+      },
+      "foreign_keys": [],
+      "unique_constraints": [
+        {
+          "name": "accounts_email_key",
+          "columns": [
+            "email"
+          ]
+        }
+      ],
+      "check_constraints": [
+        {
+          "name": "accounts_balance_check",
+          "expression": "(balance >= (0)::numeric)"
+        }
+      ],
+      "indexes": []
+    },
+    {
+      "schema": "m10_pull",
+      "name": "entries",
+      "columns": [
+        {
+          "name": "account_id",
+          "type": "bigint",
+          "nullable": false,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "position",
+          "type": "integer",
+          "nullable": false,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "amount",
+          "type": "double precision",
+          "nullable": false,
+          "default": null,
+          "identity": null,
+          "generated": null
+        },
+        {
+          "name": "recorded",
+          "type": "date",
+          "nullable": true,
+          "default": null,
+          "identity": null,
+          "generated": null
+        }
+      ],
+      "primary_key": {
+        "name": "entries_pkey",
+        "columns": [
+          "account_id",
+          "position"
+        ]
+      },
+      "foreign_keys": [
+        {
+          "name": "entries_account_id_fkey",
+          "columns": [
+            "account_id"
+          ],
+          "references_schema": "m10_pull",
+          "references_table": "accounts",
+          "referenced_columns": [
+            "id"
+          ],
+          "on_delete": "cascade",
+          "on_update": "no_action"
+        }
+      ],
+      "unique_constraints": [],
+      "check_constraints": [],
+      "indexes": [
+        {
+          "name": "entries_recorded",
+          "keys": [
+            {
+              "column": "recorded"
+            }
+          ],
+          "unique": false,
+          "method": "btree",
+          "predicate": null
+        }
+      ]
+    }
+  ],
+  "enums": [
+    {
+      "schema": "m10_pull",
+      "name": "status",
+      "labels": [
+        "draft",
+        "in review",
+        "published"
+      ]
+    }
+  ],
+  "sequences": [],
+  "extensions": []
+}

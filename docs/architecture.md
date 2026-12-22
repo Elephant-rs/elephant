@@ -921,12 +921,12 @@ Do not design a generic plugin system prematurely.
 
 Elephant must never prevent developers from using PostgreSQL directly.
 
-A future API may resemble:
+The API is:
 
 ```rust
 db.raw("SELECT * FROM users WHERE id = $1")
     .bind(id)
-    .all()
+    .all(&database)
     .await?
 ```
 
@@ -1015,9 +1015,14 @@ Responsibilities may include:
 * portals
 * query execution
 * transaction commands
+* `COPY` data streaming
+* asynchronous notifications (`LISTEN`/`NOTIFY`)
+* session advisory locks
 * PostgreSQL responses
 
 The client should not know how high-level queries were constructed.
+
+Statements use the extended query protocol. `COPY`, which cannot take parameters, uses the simple query protocol so that its data phase follows the statement directly; the session SQL it needs (`LISTEN`, `UNLISTEN`, `pg_notify`, advisory lock functions) is rendered in `src/postgres/session.rs`, as transaction commands are in `src/postgres/transaction.rs`. Notifications received while other statements run are queued in the session, in order.
 
 It receives commands or compiled representations appropriate to its layer.
 
@@ -1071,6 +1076,10 @@ Transport should not understand AST nodes.
 
 Protocol semantics belong above the transport layer.
 
+The transport is a single type over two streams: plain TCP, or TLS over TCP when the optional `tls` feature is enabled. Reads go through the transport's own buffer so they are cancel-safe: a read either completes and appends its bytes, or is dropped having appended nothing. This lets the client recover a connection whose operation was abandoned while waiting for the server.
+
+The client conducts the `SSLRequest` exchange, because it is a protocol message; the transport only performs the TLS handshake on request. The protocol layer encodes `SSLRequest` and `CancelRequest` but handles every other message identically over TCP and TLS.
+
 ---
 
 # 27. Foundational Dependencies
@@ -1087,6 +1096,16 @@ Examples include:
 * date/time
 
 Elephant should not reimplement these systems merely to claim zero dependencies.
+
+Elephant does, however, keep its dependency tree deliberately small. A dependency must solve something that cannot reasonably be owned by Elephant. In particular:
+
+* the async runtime (`tokio`, with only the features Elephant uses: `net`, `io-util`, `rt`, `sync` and `time`; `rt` runs the clean-up of connections returned to the pool) is a dependency, because PostgreSQL access from async APIs requires non-blocking I/O and writing a runtime would require extensive platform-specific `unsafe` code;
+* operating-system randomness (`getrandom`) is a dependency, because the standard library does not expose a cryptographically secure generator on every platform;
+* the small, fully specified hash functions needed by authentication (SHA-256, HMAC-SHA-256 and MD5) are implemented by Elephant in `src/crypto/`, verified against the official test vectors, instead of pulling several crates for client-side proof computation;
+* TLS is never implemented by Elephant. It is the optional `tls` feature, backed by `rustls` and `tokio-rustls` with the `ring` provider (which builds with only a C compiler), `webpki-roots` for the default trusted authorities, and `ring` directly for the SHA-384 and SHA-512 digests of SCRAM channel binding. The core works without it;
+* `tracing` is the optional `tracing` feature. Without it, the instrumentation points in `src/observability.rs` compile to nothing.
+
+Optional integrations (TLS, UUID, date/time, decimal, JSON, tracing) are offered as opt-in features, so that the default build stays minimal. Each optional PostgreSQL type is a feature named after its crate: `uuid`, `chrono` (the date/time library: its types map one to one to `date`, `time`, `timestamp` and `timestamptz`, and it builds without default features), `rust_decimal` (`numeric`) and `serde_json` (`json`, `jsonb`). `interval` and one-dimensional arrays are Elephant's own types and need no feature. Schema tooling is also opt-in and adds no crate: `introspection` (schema model, catalog introspection, diff and DDL) and `migrate` (migrations, which enables `introspection`).
 
 However, core Elephant capabilities should remain owned by Elephant where they define the product.
 
@@ -1141,31 +1160,33 @@ Query ASTs must not know whether execution uses:
 * a transaction
 * a dedicated connection
 
+An idle pooled connection holds no locks and listens to no channel. A connection returned with unfinished work (an open transaction, session advisory locks, `LISTEN`, an abandoned statement or `COPY`) is cleaned up (`ROLLBACK`, `pg_advisory_unlock_all()`, `UNLISTEN *`, drain) in a background task before it becomes idle; the pool does not count its slot free until then, and discards it if the clean-up fails.
+
 ---
 
 # 29. Transactions
 
 Transactions belong to the execution layer.
 
-Target API:
+API:
 
 ```rust
-let mut tx = db.transaction().await?;
+let mut tx = database.transaction().await?;
 
-tx.insert(...)
-    .execute()
+db.insert_into(...)
+    .execute(&mut tx)
     .await?;
 
-tx.update(...)
-    .execute()
+db.update(...)
+    .execute(&mut tx)
     .await?;
 
 tx.commit().await?;
 ```
 
-Query construction should remain reusable inside and outside transactions.
+The execution context is an explicit argument of every execution operation (`all`, `one`, `optional`, `execute`): `&database`, `&mut connection`, `&mut tx` or `&mut savepoint`. Queries are built the same way for all of them, without I/O, and the operation shows where the statement runs.
 
-Future transaction functionality may include:
+Transactions support:
 
 * isolation levels
 * read-only transactions
@@ -1199,6 +1220,8 @@ Row decoding is responsible for converting PostgreSQL representations into Rust 
 
 It should not know how the original query was constructed.
 
+Each optional Rust type is integrated in one file of `src/types/` (`uuid.rs`, `chrono.rs`, `decimal.rs`, `json.rs`, plus `interval.rs` and `array.rs`), which provides, for that type only, its schema type, its parameter value and its decoder. The PostgreSQL type OIDs used by parameter encoding and decoding live in `src/oid.rs`. Values that a Rust type cannot hold exactly (`NaN` or an out-of-range `numeric`, an infinite timestamp, `24:00:00`) are decoding errors, never approximations.
+
 ---
 
 # 31. Typed Query Results
@@ -1213,7 +1236,7 @@ db.select((
     User::name,
 ))
 .from(User::table)
-.all()
+.all(&database)
 .await?
 ```
 
@@ -1345,41 +1368,34 @@ Database I/O should always be visible through an execution operation.
 
 # 36. Introspection
 
-Elephant should eventually support PostgreSQL schema introspection.
-
-Sources include:
+Introspection lives in `src/introspection/`, behind the `introspection` feature. It belongs to tooling/schema infrastructure and is never required for ordinary query construction.
 
 ```text
-pg_catalog
-information_schema
+src/introspection/
+├── model.rs      schema model (DatabaseSchema, TableDefinition, ...)
+├── catalog.rs    introspect(): reads the model from pg_catalog
+├── declared.rs   TableDefinition::declared::<T>() from #[derive(Table)]
+├── diff.rs       diff(current, desired) -> Vec<Change>
+└── ddl.rs        statements(&[Change]) -> DDL text
 ```
 
-Introspection may discover:
+Rules:
 
-* schemas
-* tables
-* columns
-* PostgreSQL types
-* primary keys
-* foreign keys
-* indexes
-* unique constraints
-* check constraints
-* enums
-* sequences
-* extensions
+* one schema model is produced both by introspection and by `#[derive(Table)]` metadata; the diff compares two values of it;
+* introspection reads `pg_catalog` (never `information_schema`), only the requested schemas, never `pg_catalog`, `information_schema` or `pg_toast`, and skips objects owned by extensions;
+* types are `format_type` text, and defaults, generation expressions, checks, index keys and predicates are the server's own SQL (`pg_get_expr`, `pg_get_indexdef`), kept as text and never interpreted as values;
+* every model records which kinds of objects it lists completely (`Coverage`). A model read from a database is complete; a declared one is partial. The diff adds an object only when the current model is complete for its kind and drops one only when the desired model is complete, so declared structs never cause unrelated objects to be dropped;
+* the diff is a pure, deterministic function. It never infers renames and never applies anything;
+* DDL is rendered by `ddl.rs`, not by the query compiler: it is produced from the schema model rather than from the query AST, and has no parameters. It reuses the compiler's identifier quoting;
+* supported servers start at PostgreSQL 15 (`MINIMUM_SERVER_VERSION`), the oldest release supported by the PostgreSQL project when this was written.
 
-Introspection belongs to tooling/schema infrastructure.
-
-It should not be required for ordinary query construction at runtime.
+Views, materialized views, triggers, functions and row level security policies are not introspected.
 
 ---
 
 # 37. Migrations
 
-Migration infrastructure may use schema metadata and PostgreSQL introspection.
-
-Conceptually:
+Migrations live in `src/migration/`, behind the `migrate` feature, which enables `introspection` for drafting.
 
 ```text
 Desired Schema
@@ -1396,38 +1412,47 @@ Schema Metadata   PostgreSQL Introspection
           Migration
 ```
 
-Migration logic should remain separate from runtime query construction.
+Rules:
 
-Applications should not need migration infrastructure merely to execute queries.
+* migrations are SQL directories `<version>_<name>/up.sql` with an optional `down.sql`, read from disk or embedded with `embed_migrations!`;
+* `Migrator` records version, name, SHA-256 checksum of `up.sql`, time and duration in a control table, holds a session advisory lock while running, applies each script in its own transaction together with its record, and runs scripts marked `-- elephant:no-transaction` one statement at a time outside a transaction;
+* scripts run through the simple query protocol (`Connection::execute_script`, internal to the crate), because a migration holds several statements and takes no parameters;
+* drafts are written for human review and are never applied automatically.
+
+Migration logic remains separate from runtime query construction: the query builder, compiler and executor do not depend on `introspection` or `migration`.
 
 ---
 
 # 38. CLI
 
-The future Elephant CLI is a tooling layer.
-
-Potential commands include:
+The CLI is the `elephant-cli` crate, which installs the `elephant` executable (`cargo install elephant-cli`). It is a tooling layer:
 
 ```text
-elephant console
-elephant migrate
-elephant migrate:status
-elephant schema:pull
-elephant schema:diff
-elephant generate
+elephant migrate                 apply pending migrations
+elephant migrate status          applied, pending, changed and missing migrations
+elephant migrate new <name>      empty migration with the current version
+elephant migrate revert [N]      revert the last N migrations
+elephant migrate generate <name> migration from the declared schema's diff
+elephant schema pull             derive(Table) structs (or the schema model as JSON)
+elephant schema diff             DDL between the database and the declared schema
+elephant console                 the Elephant Console
 ```
 
-The CLI may orchestrate lower-level Elephant components.
+Subcommands are separate words (`migrate status`), following the usual convention, rather than `migrate:status`.
 
-Lower-level components must not depend on the CLI.
+Rules:
+
+* `elephant-cli` depends on `elephant`; `elephant` and its lower layers never depend on the CLI;
+* the CLI orchestrates library components and does not reimplement them. What it needed from the library was added to the responsible layer: text-format, row-limited queries (`Connection::query_text`, client layer), SQL statement splitting (`migration::split_statements`), a password-free `Display` for `ConnectOptions`, and the schema model as JSON (`introspection`);
+* the connection comes from `--database-url`, then `DATABASE_URL`, then `elephant.toml` (a `key = "value"` subset of TOML read by the CLI). No `.env` file is read. The password is never printed;
+* the declared schema reaches the CLI as JSON exported by the application (`DatabaseSchema::declared(...).to_json()`), so the CLI never compiles or loads application code;
+* argument parsing, the configuration file, tables and JSON output are the CLI's own code. Its only dependencies are `elephant` and `tokio`, the runtime `elephant` already uses (with the `signal` feature for Ctrl-C).
 
 ---
 
 # 39. Elephant Console
 
-Elephant should eventually provide an interactive PostgreSQL/query-builder console.
-
-Conceptually:
+The console is part of the CLI and a consumer of Elephant's architecture:
 
 ```text
 CLI
@@ -1435,54 +1460,31 @@ CLI
  ▼
 Console
  │
- ├── Query Builder
- ├── Compiler
- ├── Executor
- ├── Schema
- └── Introspection
+ ├── Connection (text queries, cancellation)
+ ├── Introspection
+ └── DDL rendering
 ```
 
-The console is a consumer of Elephant's architecture.
-
-Elephant's core must not depend on the console.
-
-Target usage:
+Elephant's core does not depend on the console.
 
 ```text
 $ elephant console
 
-Elephant 0.x
-Database: development
-PostgreSQL 18
+Elephant 0.1.0
+Database: postgres://app@localhost:5432/app
+PostgreSQL 18.1
 
 elephant>
 ```
 
-Queries may be inspected:
+**Decision: the console accepts SQL, not Rust.** Evaluating Query Builder expressions (`db.select(...)`) would require compiling code for every input or embedding a Rust interpreter, neither of which fits a simple, maintainable tool. The console runs SQL statements (ended by `;`, split with the same splitter as migrations) and inspection commands: `.tables`, `.describe`, `.indexes`, `.schema`, `.explain`, `.explain_analyze`, `.timing`, `.help`, `.quit`. Query Builder evaluation remains future work.
 
-```text
-elephant> query.to_sql()
-```
+Rules:
 
-or eventually executed:
-
-```text
-elephant> db.select(...).all().await?
-```
-
-Potential console commands include:
-
-```text
-.sql
-.explain
-.explain_analyze
-.tables
-.schema
-.indexes
-.describe
-```
-
-Architectural decisions in lower layers should keep this use case possible without coupling those layers to interactive tooling.
+* each statement fetches at most a fixed number of rows (`Execute` with a row limit); the rest is never sent, so a large result cannot exhaust memory, and the user is told the result was cut;
+* Ctrl-C sends a cancel request for the running statement and keeps the console open;
+* PostgreSQL errors show severity, message, SQLSTATE, the position in the statement, detail, hint and the objects involved;
+* input is plain lines from standard input, without line editing or history.
 
 ---
 
@@ -1490,7 +1492,7 @@ Architectural decisions in lower layers should keep this use case possible witho
 
 Observability is a cross-cutting concern but must not control architecture.
 
-Elephant should eventually integrate naturally with Rust's tracing ecosystem.
+Elephant integrates with Rust's tracing ecosystem through the optional `tracing` feature. All instrumentation lives in `src/observability.rs`, one function per observation point, so that no other module depends on `tracing` directly.
 
 Useful boundaries include:
 
@@ -1504,7 +1506,7 @@ row decoding
 
 Core functionality must not depend on logging being configured.
 
-Sensitive parameter values must not be automatically exposed.
+Sensitive parameter values must not be automatically exposed. A query span records the SQL, which contains placeholders, never the bound values; a test enforces this. Server notices are reported as `tracing` events at a level matching their severity.
 
 Observability should inspect architectural boundaries rather than bypass them.
 
@@ -1657,6 +1659,10 @@ A crate boundary should exist only when there is a concrete reason such as:
 * independent testing/reuse
 
 Until then, prefer a single cohesive crate.
+
+Introspection and migrations stay in the `elephant` crate, behind features: they need crate-internal access (the simple query protocol and identifier quoting) and add no dependency, so a separate crate would only add a public surface to keep stable.
+
+The workspace holds three crates: `elephant`, `elephant-macros` (procedural macros must be their own crate) and `elephant-cli` (an executable whose tooling code and `tokio` signal handling do not belong in the library).
 
 ---
 

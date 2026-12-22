@@ -1,0 +1,21 @@
+[package]
+name = "elephant-cli"
+version = "0.1.0"
+edition = "2024"
+description = "The elephant command: migrations, schema tools and the Elephant Console for PostgreSQL."
+license = "MIT"
+
+[[bin]]
+name = "elephant"
+path = "src/main.rs"
+
+[dependencies]
+elephant = { path = "..", version = "0.1.0", default-features = false, features = ["migrate", "tls"] }
+tokio = { version = "1.55.0", default-features = false, features = ["rt", "signal", "sync", "time"] }
+
+[dev-dependencies]
+elephant = { path = "..", version = "0.1.0", default-features = false, features = ["derive", "migrate", "uuid", "chrono", "rust_decimal", "serde_json"] }
+chrono = { version = "0.4", default-features = false }
+rust_decimal = { version = "1", default-features = false, features = ["std"] }
+serde_json = { version = "1", default-features = false, features = ["std"] }
+uuid = { version = "1", default-features = false }
