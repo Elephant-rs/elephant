@@ -7,8 +7,8 @@ license = "MIT"
 repository = "https://github.com/Elephant-rs/elephant"
 
 [workspace]
-members = ["elephant-macros"]
-default-members = [".", "elephant-macros"]
+members = ["elephant-macros", "elephant-cli"]
+default-members = [".", "elephant-macros", "elephant-cli"]
 
 [features]
 default = ["derive"]
