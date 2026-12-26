@@ -245,6 +245,66 @@
 //! enum Mood { Happy }
 //! ```
 //!
+//! # Deriving newtypes
+//!
+//! `#[derive(PgNewtype)]` stores a single-field tuple struct as the
+//! PostgreSQL type of its field, so domain types such as `UserId(i64)` or
+//! `Email(String)` can be columns, parameters and results. A column of
+//! `UserId` only accepts `UserId` values:
+//!
+//! ```
+//! use elephant::{Elephant, PgNewtype, Table, Value};
+//!
+//! #[derive(Clone, Copy, Debug, PartialEq, PgNewtype)]
+//! pub struct UserId(i64);
+//!
+//! #[derive(Table)]
+//! #[table(name = "users")]
+//! pub struct User {
+//!     #[column(primary_key)]
+//!     pub id: UserId,
+//!     pub referrer: Option<UserId>,
+//! }
+//!
+//! let query = Elephant::new().select_all().from(User::table()).where_(User::id.eq(UserId(7)));
+//! assert_eq!(query.to_sql().unwrap().parameters, vec![Value::Int8(7)]);
+//! ```
+//!
+//! The newtype maps to the field's column type (`bigint` here), and also
+//! reads a PostgreSQL `DOMAIN` over that type. Mixing a newtype with its
+//! raw field type does not compile:
+//!
+//! ```compile_fail
+//! # use elephant::{Elephant, PgNewtype, Table};
+//! # #[derive(Clone, Copy, PgNewtype)]
+//! # pub struct UserId(i64);
+//! # #[derive(Table)]
+//! # #[table(name = "users")]
+//! # pub struct User { pub id: UserId }
+//! let _ = User::id.eq(7_i64);
+//! ```
+//!
+//! Only tuple structs with one non-nullable field are accepted; a nullable
+//! column is `Option<UserId>`:
+//!
+//! ```compile_fail
+//! use elephant::PgNewtype;
+//! #[derive(PgNewtype)]
+//! struct Point(f64, f64);
+//! ```
+//!
+//! ```compile_fail
+//! use elephant::PgNewtype;
+//! #[derive(PgNewtype)]
+//! struct MaybeId(Option<i64>);
+//! ```
+//!
+//! ```compile_fail
+//! use elephant::PgNewtype;
+//! #[derive(PgNewtype)]
+//! struct Id<T>(T);
+//! ```
+//!
 //! # Optional types
 //!
 //! Each type that needs another crate is behind a feature named after it:
@@ -311,7 +371,7 @@ pub use transaction::{
 };
 
 #[cfg(feature = "derive")]
-pub use elephant_macros::{PgEnum, Table};
+pub use elephant_macros::{PgEnum, PgNewtype, Table};
 #[cfg(feature = "runtime")]
 pub use elephant_macros::{main, test};
 pub use postgres::{CompileError, CompiledQuery, Parameter};

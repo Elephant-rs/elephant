@@ -2,6 +2,15 @@
 
 All notable changes to Elephant are documented in this file.
 
+## [Unreleased]
+
+### Added
+
+- `#[derive(PgNewtype)]`: a tuple struct with one field, such as
+  `struct UserId(i64)`, becomes a column, parameter and result type stored
+  as its field's PostgreSQL type. Columns of a newtype accept only that
+  newtype, and it also reads `DOMAIN` columns over the field type.
+
 ## [0.2.0]
 
 ### Added

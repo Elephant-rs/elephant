@@ -1222,6 +1222,8 @@ It should not know how the original query was constructed.
 
 Each optional Rust type is integrated in one file of `src/types/` (`uuid.rs`, `chrono.rs`, `decimal.rs`, `json.rs`, plus `interval.rs` and `array.rs`), which provides, for that type only, its schema type, its parameter value and its decoder. The PostgreSQL type OIDs used by parameter encoding and decoding live in `src/oid.rs`. Values that a Rust type cannot hold exactly (`NaN` or an out-of-range `numeric`, an infinite timestamp, `24:00:00`) are decoding errors, never approximations.
 
+Application types reach the type system only through derives, never by implementing Elephant's traits by hand. The value, schema-type and decoding traits (`ColumnValue`, `PostgresType`, `Decode`) stay sealed, so Elephant controls their encoding and can change them without breaking users. `#[derive(PgEnum)]` maps a fieldless enum to a PostgreSQL enum by label; `#[derive(PgNewtype)]` maps a single-field tuple struct (`UserId(i64)`) to the type of its field, delegating encoding and decoding to it. A newtype is a distinct type at the API boundary: its columns accept only the newtype, and it joins no operator category (`Numeric`, `Text`), because arithmetic on an identifier is not meaningful. PostgreSQL reports a `DOMAIN` column with its base type's OID, so a newtype over the base type also reads domain columns.
+
 ---
 
 # 31. Typed Query Results

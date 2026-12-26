@@ -177,7 +177,7 @@ let rows: Vec<(i64, String)> = sql
 
 ## Type mapping
 
-`bool`, `i16`/`i32`/`i64` (`smallint`/`integer`/`bigint`), `f32`/`f64`, `String` (`text`), `Vec<u8>` (`bytea`), `Vec<T>` (arrays), `elephant::Interval`, `#[derive(PgEnum)]` (PostgreSQL enums); with features: `uuid::Uuid`, `chrono::{NaiveDate, NaiveTime, NaiveDateTime, DateTime<Utc>}`, `rust_decimal::Decimal` (`numeric`), `serde_json::Value` and `elephant::Json<T>` (`jsonb`). `Option<T>` is nullable. No unsigned integers. Aggregates: `count`/`count_all` give `i64`; `sum` of `i16`/`i32` gives `i64`, of `f64` gives `f64`; `sum` of `i64` and `avg` of integers give `numeric` (`rust_decimal` feature); `avg` of floats gives `f64`. `SUM`, `AVG`, `MIN` and `MAX` over no rows are `NULL`: decode them with `.one_as::<Option<_>>()`.
+`bool`, `i16`/`i32`/`i64` (`smallint`/`integer`/`bigint`), `f32`/`f64`, `String` (`text`), `Vec<u8>` (`bytea`), `Vec<T>` (arrays), `elephant::Interval`, `#[derive(PgEnum)]` (PostgreSQL enums), `#[derive(PgNewtype)]` on `struct UserId(i64);` (stored as the field's type; columns of `UserId` accept only `UserId`); with features: `uuid::Uuid`, `chrono::{NaiveDate, NaiveTime, NaiveDateTime, DateTime<Utc>}`, `rust_decimal::Decimal` (`numeric`), `serde_json::Value` and `elephant::Json<T>` (`jsonb`). `Option<T>` is nullable. No unsigned integers. Aggregates: `count`/`count_all` give `i64`; `sum` of `i16`/`i32` gives `i64`, of `f64` gives `f64`; `sum` of `i64` and `avg` of integers give `numeric` (`rust_decimal` feature); `avg` of floats gives `f64`. `SUM`, `AVG`, `MIN` and `MAX` over no rows are `NULL`: decode them with `.one_as::<Option<_>>()`.
 
 ## Do not
 

@@ -67,6 +67,10 @@ name = "derive"
 required-features = ["derive"]
 
 [[test]]
+name = "newtype"
+required-features = ["derive"]
+
+[[test]]
 name = "tls"
 required-features = ["tls"]
 

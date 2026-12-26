@@ -123,7 +123,7 @@ The executor can be the pool (`&db`), a pooled or plain connection, a transactio
 
 | Feature | Adds |
 |---|---|
-| `derive` *(default)* | `#[derive(Table)]` and `#[derive(PgEnum)]` |
+| `derive` *(default)* | `#[derive(Table)]`, `#[derive(PgEnum)]` and `#[derive(PgNewtype)]` |
 | `runtime` *(default)* | `#[elephant::main]` and `#[elephant::test]`, so you need no direct Tokio dependency |
 | `tls` | TLS with rustls (`sslmode=require`, `verify-full`, client certificates) |
 | `uuid`, `chrono`, `rust_decimal`, `serde_json` | `uuid`, date/time, `numeric` and `json`/`jsonb` types |

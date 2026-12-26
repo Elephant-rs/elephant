@@ -10,6 +10,7 @@ mod enumeration;
 mod error;
 mod generate;
 mod literal;
+mod newtype;
 mod parse;
 mod runtime;
 
@@ -33,6 +34,18 @@ pub fn derive_table(input: TokenStream) -> TokenStream {
 pub fn derive_pg_enum(input: TokenStream) -> TokenStream {
     match enumeration::parse(input) {
         Ok(enumeration) => enumeration::generate(&enumeration),
+        Err(error) => error.into_compile_error(),
+    }
+}
+
+/// Stores a single-field tuple struct, such as `struct UserId(i64)`, as
+/// the PostgreSQL type of its field.
+///
+/// See the `elephant` crate documentation.
+#[proc_macro_derive(PgNewtype, attributes(pg_newtype))]
+pub fn derive_pg_newtype(input: TokenStream) -> TokenStream {
+    match newtype::parse(input) {
+        Ok(newtype) => newtype::generate(&newtype),
         Err(error) => error.into_compile_error(),
     }
 }
