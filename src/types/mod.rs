@@ -71,7 +71,7 @@ macro_rules! scalar_type {
     };
 }
 
-mod array;
+pub(crate) mod array;
 #[cfg(feature = "chrono")]
 mod chrono;
 #[cfg(feature = "rust_decimal")]

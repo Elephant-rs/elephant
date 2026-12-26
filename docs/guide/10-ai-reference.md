@@ -16,7 +16,7 @@ A dense reference of the whole API, for AI assistants generating Elephant code a
 10. Values are always parameters. Never build SQL with `format!`. For SQL the builder lacks, use `Elephant::new().raw("... $1 ...").bind(value)`.
 11. Transactions: `let mut tx = db.transaction().await?;` run queries with `&mut tx`; `tx.commit().await?`. Dropping without commit rolls back.
 12. Errors are `elephant::Error`. Database errors: `error.as_database_error()` then `.code()` (SQLSTATE, e.g. `"23505"`) and `.constraint()`.
-13. There is no ORM layer: no `save()`, `find()`, relations or lazy loading. Joins are written with an explicit `ON`.
+13. There is no ORM layer: no `save()`, `find()` or lazy loading. Joins are written with an explicit `ON`. To load related rows of many parents, never query inside a loop (N+1): use one query, `.for_keys(&Post::user_id, users.iter().map(|u| u.id)).all_as::<Post>(&db)`, then `posts.of(&user.id)`.
 
 ## Setup
 

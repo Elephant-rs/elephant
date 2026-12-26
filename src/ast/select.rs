@@ -26,6 +26,8 @@ pub struct SelectItem {
 pub enum Projection {
     All,
     Items(Vec<SelectItem>),
+    /// The items followed by `*`, as in `SELECT "posts"."user_id", *`.
+    ItemsAndAll(Vec<SelectItem>),
 }
 
 #[derive(Clone, Debug, PartialEq)]

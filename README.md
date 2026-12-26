@@ -32,6 +32,8 @@ ORDER BY "users"."name" ASC LIMIT 20
 - **PostgreSQL in full:** `RETURNING`, `ON CONFLICT`, CTEs, window functions, `jsonb`, arrays, enums, `COPY`, `LISTEN/NOTIFY`, savepoints and query cancellation.
 - **Async from the start**, on Tokio, with a connection pool, TLS (rustls), SCRAM authentication and statement caching.
 - **No magic.** No `user.save()`, no hidden queries, no lazy loading. Every round trip to the database is a query you wrote.
+- **No N+1, no memory spikes.** Load the related rows of many parents in one query with `for_keys`, and read huge results row by row with `stream`.
+- **Your domain types.** `#[derive(PgNewtype)] struct UserId(i64);` makes ids and emails distinct types that cannot be mixed up.
 - **Tooling included.** Migrations, schema diff, code generation from an existing database, and an interactive console.
 
 ## Install

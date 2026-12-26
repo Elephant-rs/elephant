@@ -365,7 +365,7 @@ pub use client::{
 pub use decode::{Decode, DecodeError, Row, RowIndex};
 pub use error::Error;
 pub use execution::{
-    Executor, ExpectedRows, FromProjection, FromRow, Projected, RowCountError, RowStream,
+    Executor, ExpectedRows, FromProjection, FromRow, Projected, RowCountError, RowStream, RowsByKey,
 };
 pub use pool::{Database, PoolError, PoolOptions, PooledConnection};
 pub use transaction::{
@@ -380,7 +380,7 @@ pub use postgres::{CompileError, CompiledQuery, Parameter};
 pub use protocol::ProtocolError;
 pub use query::{
     Aggregate, Aliased, AllColumns, Assign, Assignment, Averageable, Boolean, Case, CopyQuery, Cte,
-    DeleteQuery, Derived, Elephant, Expression, InsertColumns, InsertConflict, InsertInto,
+    DeleteQuery, Derived, Elephant, Expression, ForKeys, InsertColumns, InsertConflict, InsertInto,
     InsertQuery, Insertable, IntoAssignments, IntoColumnList, IntoCteQuery, IntoExpression,
     IntoExpressionList, IntoOrderings, IntoProjection, IntoSelectItem, IntoTableSource,
     NoReturning, Numeric, Operand, Ordering, RawQuery, RowColumns, SelectQuery, Summable, Text,
@@ -408,6 +408,7 @@ pub mod __private {
     pub use crate::decode::value::Failure;
     pub use crate::decode::value::sealed::Decode as DecodeSealed;
     pub use crate::schema::sql_type::sealed::PostgresType as PostgresTypeSealed;
+    pub use crate::types::array::sealed::ArrayElement as ArrayElementSealed;
     pub use crate::value::sealed::Sealed as ValueSealed;
 
     #[cfg(feature = "runtime")]

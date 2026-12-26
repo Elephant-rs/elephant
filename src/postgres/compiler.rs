@@ -2,8 +2,8 @@ use crate::ast::{
     Assignment, BinaryOperator, ColumnRef, CommonTableExpression, Comparison, ConflictAction,
     ConflictTarget, CopyAst, CopyDirection, CopyFormat, CteQuery, DeleteAst, Direction, Distinct,
     Expression, InsertAst, InsertSource, JoinCondition, JoinKind, LockClause, LockStrength,
-    Logical, Nulls, OrderItem, Projection, Quantifier, RowFilter, SelectAst, SetOperator,
-    SqlValueFunction, TableSource, UpdateAst, WindowSpec,
+    Logical, Nulls, OrderItem, Projection, Quantifier, RowFilter, SelectAst, SelectItem,
+    SetOperator, SqlValueFunction, TableSource, UpdateAst, WindowSpec,
 };
 use crate::schema::{Identifier, Table};
 use crate::value::Value;
@@ -84,7 +84,10 @@ impl Compilation {
             if !query.joins.is_empty() {
                 return Err(CompileError::JoinWithoutFrom);
             }
-            if query.projection == Projection::All {
+            if matches!(
+                query.projection,
+                Projection::All | Projection::ItemsAndAll(_)
+            ) {
                 return Err(CompileError::WildcardWithoutFrom);
             }
         }
@@ -372,17 +375,24 @@ impl Compilation {
     fn projection(&mut self, projection: &Projection) -> Result<(), CompileError> {
         match projection {
             Projection::All => self.sql.push('*'),
-            Projection::Items(items) => {
-                for (index, item) in items.iter().enumerate() {
-                    if index > 0 {
-                        self.sql.push_str(", ");
-                    }
-                    self.expression(&item.expression, 0)?;
-                    if let Some(alias) = &item.alias {
-                        self.sql.push_str(" AS ");
-                        self.identifier(alias);
-                    }
-                }
+            Projection::Items(items) => self.select_items(items)?,
+            Projection::ItemsAndAll(items) => {
+                self.select_items(items)?;
+                self.sql.push_str(", *");
+            }
+        }
+        Ok(())
+    }
+
+    fn select_items(&mut self, items: &[SelectItem]) -> Result<(), CompileError> {
+        for (index, item) in items.iter().enumerate() {
+            if index > 0 {
+                self.sql.push_str(", ");
+            }
+            self.expression(&item.expression, 0)?;
+            if let Some(alias) = &item.alias {
+                self.sql.push_str(" AS ");
+                self.identifier(alias);
             }
         }
         Ok(())
@@ -836,7 +846,7 @@ pub(crate) fn push_identifier(sql: &mut String, identifier: &Identifier) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ast::{NonNegative, SelectItem};
+    use crate::ast::NonNegative;
 
     fn column(table: &str, name: &str) -> Expression {
         Expression::Column(ColumnRef {

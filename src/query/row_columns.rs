@@ -55,7 +55,7 @@ fn name(names: &[Identifier], index: usize) -> String {
 /// unaliased expressions. `*` gives no list.
 pub(crate) fn projection_names(projection: &Projection) -> Vec<Identifier> {
     match projection {
-        Projection::All => Vec::new(),
+        Projection::All | Projection::ItemsAndAll(_) => Vec::new(),
         Projection::Items(items) => items
             .iter()
             .enumerate()

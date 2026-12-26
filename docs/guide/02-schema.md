@@ -162,6 +162,7 @@ let referred = Elephant::new()
 
 - Values are bound as the field type: `UserId(42)` is the `bigint` parameter `42`.
 - A `UserId` column only accepts `UserId`: `User::id.eq(42_i64)` does not compile.
+- `Vec<UserId>` is a PostgreSQL array of the field type, so `User::id.eq_any(ids)` and [`for_keys`](crate::SelectQuery::for_keys) work with newtype keys.
 - Results decode into the newtype, including columns of a PostgreSQL `DOMAIN` over the field type (`CREATE DOMAIN email AS text CHECK (...)`).
 - The field must be a non-nullable mapped type. For a nullable column write `Option<UserId>`, not `UserId(Option<i64>)`.
 - Arithmetic and text functions do not apply to newtypes: `UserId + 1` is not meaningful. Compare, assign, select and order them.

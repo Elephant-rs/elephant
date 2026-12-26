@@ -13,6 +13,12 @@ All notable changes to Elephant are documented in this file.
 - `.stream()` and `.stream_as::<T>()` on every query that returns rows:
   a `RowStream` reads and decodes rows one at a time, so large results are
   never held in memory. Dropping a stream early is safe.
+- `.for_keys(&column, keys)` on SELECT, run with `.all()` / `.all_as()`:
+  the related rows of many parents in one query (`column = ANY ($1)`),
+  grouped by key in a `RowsByKey`, so loading related rows needs no
+  query per parent (N+1).
+- `#[derive(PgNewtype)]` types are array elements when their field type
+  is, so `Vec<UserId>` binds as a PostgreSQL array (`eq_any`, `for_keys`).
 
 ## [0.2.0]
 

@@ -145,7 +145,15 @@ pub(crate) fn generate(input: &NewtypeInput) -> TokenStream {
                  <{inner} as {private}::DecodeSealed>::decode(type_oid, binary, value).map(Self)
              }}
          }}
-         impl ::elephant::Decode for {name} {{}}",
+         impl ::elephant::Decode for {name} {{}}
+         impl {private}::ArrayElementSealed for {name} where for<'x> {inner}: ::elephant::ArrayElement {{}}
+         impl ::elephant::ArrayElement for {name} where for<'x> {inner}: ::elephant::ArrayElement {{
+             const ELEMENT_TYPE: u32 = <{inner} as ::elephant::ArrayElement>::ELEMENT_TYPE;
+             const ARRAY_TYPES: &'static [u32] = <{inner} as ::elephant::ArrayElement>::ARRAY_TYPES;
+             fn into_element(self) -> ::elephant::Value {{
+                 <{inner} as ::elephant::ArrayElement>::into_element(self.0)
+             }}
+         }}",
         rust_type = quoted(&name),
     );
     code.parse().unwrap_or_default()

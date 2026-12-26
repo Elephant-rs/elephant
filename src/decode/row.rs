@@ -61,6 +61,23 @@ impl Row {
             .collect()
     }
 
+    /// The descriptions of every column but the first, shared by the rows
+    /// [`split_first`](Self::split_first) returns.
+    pub(crate) fn columns_after_first(&self) -> Arc<[RowColumn]> {
+        self.columns.iter().skip(1).cloned().collect()
+    }
+
+    /// Decodes the first column and returns it with the row of the other
+    /// columns, described by `rest` (from `columns_after_first`).
+    pub(crate) fn split_first<K: Decode>(
+        mut self,
+        rest: &Arc<[RowColumn]>,
+    ) -> Result<(K, Row), DecodeError> {
+        let first = self.get::<K, usize>(0)?;
+        self.values.remove(0);
+        Ok((first, Row::new(Arc::clone(rest), self.values)))
+    }
+
     /// Decodes the value of a column, selected by position or by name.
     pub fn get<T: Decode, I: RowIndex>(&self, index: I) -> Result<T, DecodeError> {
         let position = sealed_index::RowIndex::position(&index, self)?;

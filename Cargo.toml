@@ -75,6 +75,10 @@ name = "stream"
 required-features = ["derive"]
 
 [[test]]
+name = "for_keys"
+required-features = ["derive"]
+
+[[test]]
 name = "tls"
 required-features = ["tls"]
 

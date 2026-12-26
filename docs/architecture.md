@@ -1325,6 +1325,8 @@ db.select(...)
 
 Relation metadata may improve ergonomics later, but must not turn Elephant into Active Record.
 
+The related rows of many parents are loaded with `for_keys`, an explicit query rather than a relation API: `SelectQuery::for_keys(&column, keys)` adds `column = ANY ($n)`, with the distinct keys as one array parameter, and selects `column` first (`SELECT "posts"."user_id", *`, the AST's `ItemsAndAll` projection when the query selects `*`). Running it fetches once and groups the rows by that first column into `RowsByKey`, decoding the remaining columns as usual. The application calls and awaits it, so it is never a hidden or lazy query, and one round trip serves any number of parents, which avoids N+1 queries. The same operation serves one-to-many and many-to-one. It is rejected on set operations, where the key would be added to the first query only. It does not read foreign-key metadata: the column and the keys are typed, which is what prevents mismatches.
+
 ---
 
 # 34. No Active Record
