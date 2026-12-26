@@ -19,6 +19,7 @@ mod text_result;
 pub use cancel::CancelToken;
 pub use config::ConnectOptions;
 pub use connection::Connection;
+pub(crate) use connection::StreamedStatement;
 pub use copy::{CopyIn, CopyOut};
 pub use error::{AuthenticationError, ConnectionError, DatabaseError};
 pub use notification::Notification;

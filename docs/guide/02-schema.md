@@ -92,7 +92,7 @@ For a single statement, listing the assignments works too: `.values((User::name.
 
 ### Field types
 
-A field type must have a PostgreSQL mapping: `bool`, `i16`, `i32`, `i64`, `f32`, `f64`, `String`, `Vec<u8>`, arrays (`Vec<T>`), [`Interval`](crate::Interval), `#[derive(PgEnum)]` enums, and with features `uuid::Uuid`, `chrono` types, `rust_decimal::Decimal` and `serde_json::Value` / [`Json<T>`](crate::Json). See [Types](crate::guide::types) for the full table. Unsigned integers have no PostgreSQL type and do not compile.
+A field type must have a PostgreSQL mapping: `bool`, `i16`, `i32`, `i64`, `f32`, `f64`, `String`, `Vec<u8>`, arrays (`Vec<T>`), [`Interval`](crate::Interval), `#[derive(PgEnum)]` enums, `#[derive(PgNewtype)]` newtypes, and with features `uuid::Uuid`, `chrono` types, `rust_decimal::Decimal` and `serde_json::Value` / [`Json<T>`](crate::Json). See [Types](crate::guide::types) for the full table. Unsigned integers have no PostgreSQL type and do not compile.
 
 ## `#[derive(PgEnum)]`
 
@@ -130,6 +130,42 @@ CREATE TYPE order_status AS ENUM ('pending', 'paid', 'shipped');
 ```
 
 Decoding checks the label: a label the enum does not know is a decode error, not a silent default.
+
+## `#[derive(PgNewtype)]`
+
+Stores a tuple struct with one field as the PostgreSQL type of that field. Use it for domain types, so an id or an email cannot be mixed up with any other `i64` or `String`:
+
+```rust
+use elephant::{Elephant, PgNewtype, Table};
+
+#[derive(Debug, Clone, Copy, PartialEq, PgNewtype)]
+pub struct UserId(i64);        // bigint
+
+#[derive(Debug, Clone, PartialEq, PgNewtype)]
+pub struct Email(String);      // text
+
+#[derive(Table)]
+#[table(name = "users")]
+pub struct User {
+    #[column(primary_key)]
+    pub id: UserId,
+    pub email: Email,
+    pub referrer: Option<UserId>,   // nullable bigint
+}
+
+let referred = Elephant::new()
+    .select(User::email)
+    .from(User::table())
+    .where_(User::referrer.eq(UserId(42)));
+# assert_eq!(referred.to_sql().unwrap().parameters, vec![elephant::Value::Int8(42)]);
+```
+
+- Values are bound as the field type: `UserId(42)` is the `bigint` parameter `42`.
+- A `UserId` column only accepts `UserId`: `User::id.eq(42_i64)` does not compile.
+- `Vec<UserId>` is a PostgreSQL array of the field type, so `User::id.eq_any(ids)` and [`for_keys`](crate::SelectQuery::for_keys) work with newtype keys.
+- Results decode into the newtype, including columns of a PostgreSQL `DOMAIN` over the field type (`CREATE DOMAIN email AS text CHECK (...)`).
+- The field must be a non-nullable mapped type. For a nullable column write `Option<UserId>`, not `UserId(Option<i64>)`.
+- Arithmetic and text functions do not apply to newtypes: `UserId + 1` is not meaningful. Compare, assign, select and order them.
 
 ## Tables and columns by hand
 

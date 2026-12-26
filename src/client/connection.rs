@@ -112,6 +112,40 @@ struct Response {
     suspended: bool,
 }
 
+/// What has been read of the responses to one request.
+#[derive(Default)]
+struct Progress {
+    columns: Arc<[RowColumn]>,
+    affected: u64,
+    tag: String,
+    suspended: bool,
+    error: Option<DatabaseError>,
+}
+
+/// One step of reading the responses to a request.
+enum Step {
+    Row(Row),
+    /// `ReadyForQuery`: the request is finished and the session is ready.
+    Ready,
+}
+
+/// A request that was sent; what is needed to finish it.
+struct Sent {
+    /// The statement ran from the cache, so an error saying it no longer
+    /// exists removes it from the cache.
+    cached: bool,
+    parameter_types: Vec<u32>,
+}
+
+/// A statement whose rows are read one at a time with
+/// [`Connection::next_streamed_row`].
+pub(crate) struct StreamedStatement {
+    sql: String,
+    sent: Sent,
+    progress: Progress,
+    finished: bool,
+}
+
 /// How an exchange asks for results.
 #[derive(Clone, Copy)]
 struct Mode {
@@ -706,6 +740,26 @@ impl Connection {
     }
 
     async fn exchange(&mut self, query: &CompiledQuery, mode: Mode) -> Result<Response, Error> {
+        let sent = self.send_statement(query, mode).await?;
+        let result = match self.statement_timeout {
+            None => self.read_response().await,
+            Some(timeout) => match tokio::time::timeout(timeout, self.read_response()).await {
+                Ok(result) => result,
+                Err(_) => {
+                    self.cancel_and_drain().await?;
+                    return Err(ConnectionError::StatementTimeout.into());
+                }
+            },
+        };
+        if let Err(error) = &result {
+            self.forget_failed_statement(error, &query.sql, &sent);
+        }
+        result
+    }
+
+    /// Writes Parse (unless cached), Bind, Describe, Execute and Sync for
+    /// one statement, after which the session is `Busy`.
+    async fn send_statement(&mut self, query: &CompiledQuery, mode: Mode) -> Result<Sent, Error> {
         if self.state != State::Ready {
             return Err(ConnectionError::Broken.into());
         }
@@ -763,39 +817,119 @@ impl Connection {
         }
 
         self.send_request().await?;
-        let result = match self.statement_timeout {
-            None => self.read_response().await,
-            Some(timeout) => match tokio::time::timeout(timeout, self.read_response()).await {
-                Ok(result) => result,
-                Err(_) => {
-                    self.cancel_and_drain().await?;
-                    return Err(ConnectionError::StatementTimeout.into());
-                }
-            },
-        };
+        Ok(Sent {
+            cached: matches!(plan, Plan::Prepared(_)),
+            parameter_types,
+        })
+    }
 
-        if let (Err(Error::Database(error)), Plan::Prepared(_)) = (&result, &plan)
+    /// A cached statement the server no longer has, or whose result type
+    /// changed, is prepared again next time.
+    fn forget_failed_statement(&mut self, error: &Error, sql: &str, sent: &Sent) {
+        if let Error::Database(error) = error
+            && sent.cached
             && matches!(
                 error.code(),
                 INVALID_SQL_STATEMENT_NAME | FEATURE_NOT_SUPPORTED
             )
-            && let Some(name) = self.statements.forget(&query.sql, &parameter_types)
+            && let Some(name) = self.statements.forget(sql, &sent.parameter_types)
         {
             // Closing a statement that no longer exists is not an error.
             self.closing.push(name);
         }
-        result
+    }
+
+    /// Sends a statement whose rows are then read one at a time, so a
+    /// large result is never held in memory at once.
+    pub(crate) async fn start_stream(
+        &mut self,
+        query: &CompiledQuery,
+    ) -> Result<StreamedStatement, Error> {
+        observability::query(&query.sql, async {
+            self.clean_up().await?;
+            let sent = self.send_statement(query, Mode::TYPED).await?;
+            Ok(StreamedStatement {
+                sql: query.sql.clone(),
+                sent,
+                progress: Progress::default(),
+                finished: false,
+            })
+        })
+        .await
+    }
+
+    /// The next row of a streamed statement, or `None` once it finished.
+    ///
+    /// Cancel-safe: if the stream is abandoned, the session stays `Busy`
+    /// and recovers on its next use, cancelling the statement when the
+    /// rest of its rows do not arrive within a moment. The statement
+    /// timeout applies to each wait for a row.
+    pub(crate) async fn next_streamed_row(
+        &mut self,
+        statement: &mut StreamedStatement,
+    ) -> Result<Option<Row>, Error> {
+        if statement.finished {
+            return Ok(None);
+        }
+        let step = match self.statement_timeout {
+            None => self.read_step(&mut statement.progress).await,
+            Some(timeout) => {
+                match tokio::time::timeout(timeout, self.read_step(&mut statement.progress)).await {
+                    Ok(step) => step,
+                    Err(_) => {
+                        statement.finished = true;
+                        self.cancel_and_drain().await?;
+                        return Err(ConnectionError::StatementTimeout.into());
+                    }
+                }
+            }
+        };
+        match step {
+            Ok(Step::Row(row)) => Ok(Some(row)),
+            Ok(Step::Ready) => {
+                statement.finished = true;
+                match statement.progress.error.take() {
+                    None => Ok(None),
+                    Some(error) => {
+                        let error = Error::from(error);
+                        self.forget_failed_statement(&error, &statement.sql, &statement.sent);
+                        Err(error)
+                    }
+                }
+            }
+            Err(error) => {
+                statement.finished = true;
+                Err(error)
+            }
+        }
     }
 
     /// Reads the responses to one request, up to `ReadyForQuery`.
     /// Cancel-safe: if dropped, the session stays `Busy` and recovers.
     async fn read_response(&mut self) -> Result<Response, Error> {
-        let mut columns: Arc<[RowColumn]> = Arc::from(Vec::new());
+        let mut progress = Progress::default();
         let mut rows = Vec::new();
-        let mut affected = 0;
-        let mut tag = String::new();
-        let mut suspended = false;
-        let mut error = None;
+        loop {
+            match self.read_step(&mut progress).await? {
+                Step::Row(row) => rows.push(row),
+                Step::Ready => {
+                    return match progress.error {
+                        Some(error) => Err(error.into()),
+                        None => Ok(Response {
+                            rows,
+                            affected: progress.affected,
+                            tag: progress.tag,
+                            suspended: progress.suspended,
+                        }),
+                    };
+                }
+            }
+        }
+    }
+
+    /// Reads responses up to the next row or `ReadyForQuery`, recording
+    /// the rest in `progress`. Cancel-safe between messages.
+    async fn read_step(&mut self, progress: &mut Progress) -> Result<Step, Error> {
         loop {
             match self.receive().await? {
                 BackendMessage::ParseComplete => self.prepared(),
@@ -828,7 +962,7 @@ impl Connection {
                 BackendMessage::NoticeResponse(fields) => observability::notice(&fields),
                 BackendMessage::ParameterStatus { name, value } => self.set_parameter(name, value),
                 BackendMessage::RowDescription(fields) => {
-                    columns = fields
+                    progress.columns = fields
                         .into_iter()
                         .map(|field| RowColumn {
                             name: field.name,
@@ -838,7 +972,7 @@ impl Connection {
                         .collect();
                 }
                 BackendMessage::DataRow(values) => {
-                    if values.len() != columns.len() {
+                    if values.len() != progress.columns.len() {
                         self.state = State::Broken;
                         return Err(ProtocolError::InvalidField {
                             message: b'D',
@@ -846,30 +980,22 @@ impl Connection {
                         }
                         .into());
                     }
-                    rows.push(Row::new(Arc::clone(&columns), values));
+                    return Ok(Step::Row(Row::new(Arc::clone(&progress.columns), values)));
                 }
                 // The `Sync` already sent closes the suspended portal.
-                BackendMessage::PortalSuspended => suspended = true,
+                BackendMessage::PortalSuspended => progress.suspended = true,
                 BackendMessage::CommandComplete { tag: complete } => {
-                    affected = affected_rows(&complete);
-                    tag = complete;
+                    progress.affected = affected_rows(&complete);
+                    progress.tag = complete;
                 }
                 BackendMessage::ErrorResponse(fields) => {
-                    error = Some(DatabaseError::from_fields(fields));
+                    progress.error = Some(DatabaseError::from_fields(fields));
                 }
                 BackendMessage::ReadyForQuery(status) => {
                     self.transaction_status = status;
                     self.state = State::Ready;
                     self.preparing = None;
-                    return match error {
-                        Some(error) => Err(error.into()),
-                        None => Ok(Response {
-                            rows,
-                            affected,
-                            tag,
-                            suspended,
-                        }),
-                    };
+                    return Ok(Step::Ready);
                 }
                 other => {
                     self.state = State::Broken;

@@ -26,6 +26,9 @@ pub enum CompileError {
     /// expression that is not an item of the first query's projection.
     /// PostgreSQL can only sort the combined rows by their output columns.
     SetOperationOrderNotProjected,
+    /// `for_keys` was used on a `UNION`, `INTERSECT` or `EXCEPT`. The key
+    /// column would be added to the first query only.
+    KeysWithSetOperation,
 }
 
 impl fmt::Display for CompileError {
@@ -50,6 +53,9 @@ impl fmt::Display for CompileError {
             Self::SetOperationOrderNotProjected => formatter.write_str(
                 "ORDER BY of UNION, INTERSECT or EXCEPT must name an item of the projection",
             ),
+            Self::KeysWithSetOperation => {
+                formatter.write_str("for_keys cannot be used on UNION, INTERSECT or EXCEPT")
+            }
         }
     }
 }

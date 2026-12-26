@@ -966,6 +966,8 @@ The Executor must not reconstruct the original AST.
 
 It should not need to know how the Query Builder produced the query.
 
+Results are either collected (`all`, `one`, `optional`) or streamed (`stream`). A stream sends the statement once and reads the server's `DataRow` messages one at a time, decoding each as it is requested; the client reads one message per step, and the collecting operations are that same loop gathering every row. No cursor or `Execute` row limit is used: PostgreSQL sends the rows as the statement produces them, and TCP flow control stops it while the application is not reading. A stream holds its session for its whole life (a borrowed `&mut` session, or one pooled connection taken from `&Database`), so the borrow checker prevents interleaving another statement. Dropping a stream mid-result relies on the client's existing recovery: the session stays busy and, on its next use, reads the remaining responses or cancels the statement.
+
 ---
 
 # 23. Executor Capability
@@ -1222,6 +1224,8 @@ It should not know how the original query was constructed.
 
 Each optional Rust type is integrated in one file of `src/types/` (`uuid.rs`, `chrono.rs`, `decimal.rs`, `json.rs`, plus `interval.rs` and `array.rs`), which provides, for that type only, its schema type, its parameter value and its decoder. The PostgreSQL type OIDs used by parameter encoding and decoding live in `src/oid.rs`. Values that a Rust type cannot hold exactly (`NaN` or an out-of-range `numeric`, an infinite timestamp, `24:00:00`) are decoding errors, never approximations.
 
+Application types reach the type system only through derives, never by implementing Elephant's traits by hand. The value, schema-type and decoding traits (`ColumnValue`, `PostgresType`, `Decode`) stay sealed, so Elephant controls their encoding and can change them without breaking users. `#[derive(PgEnum)]` maps a fieldless enum to a PostgreSQL enum by label; `#[derive(PgNewtype)]` maps a single-field tuple struct (`UserId(i64)`) to the type of its field, delegating encoding and decoding to it. A newtype is a distinct type at the API boundary: its columns accept only the newtype, and it joins no operator category (`Numeric`, `Text`), because arithmetic on an identifier is not meaningful. PostgreSQL reports a `DOMAIN` column with its base type's OID, so a newtype over the base type also reads domain columns.
+
 ---
 
 # 31. Typed Query Results
@@ -1320,6 +1324,8 @@ db.select(...)
 ```
 
 Relation metadata may improve ergonomics later, but must not turn Elephant into Active Record.
+
+The related rows of many parents are loaded with `for_keys`, an explicit query rather than a relation API: `SelectQuery::for_keys(&column, keys)` adds `column = ANY ($n)`, with the distinct keys as one array parameter, and selects `column` first (`SELECT "posts"."user_id", *`, the AST's `ItemsAndAll` projection when the query selects `*`). Running it fetches once and groups the rows by that first column into `RowsByKey`, decoding the remaining columns as usual. The application calls and awaits it, so it is never a hidden or lazy query, and one round trip serves any number of parents, which avoids N+1 queries. The same operation serves one-to-many and many-to-one. It is rejected on set operations, where the key would be added to the first query only. It does not read foreign-key metadata: the column and the keys are typed, which is what prevents mismatches.
 
 ---
 

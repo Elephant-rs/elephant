@@ -12,6 +12,8 @@ A query does nothing until you run it with one of these methods and `.await` the
 | `.execute(executor)` | `u64`, the affected rows | - |
 | `.all_as::<T>(executor)` | `Vec<T>` | - |
 | `.one_as::<T>(executor)` / `.optional_as::<T>(executor)` | `T` / `Option<T>` | as `one` / `optional` |
+| `.stream(executor)` / `.stream_as::<T>(executor)` | [`RowStream`](crate::RowStream), rows one at a time | see [Streaming](#streaming) |
+| `.for_keys(&column, keys).all(executor)` / `.all_as::<T>(executor)` | [`RowsByKey`](crate::RowsByKey), rows grouped by key | see [Related rows](#related-rows-without-n1-queries) |
 
 `Row` is the row type the query's projection gives (`String`, `(i64, String)`, ...; see [Select](crate::guide::select)). The `_as` variants decode into another type: a struct that derives `Table`, or a tuple with `Option<T>` where you expect `NULL`.
 
@@ -137,6 +139,69 @@ let found: Vec<Found> = sql
 ```
 
 Never format values into the SQL string (`format!("... '{input}'")`): bind them.
+
+## Streaming
+
+`.all` collects every row into a `Vec`. For results too large for memory, such as exports, reports or batch jobs, `.stream` reads and decodes the rows one at a time as the server sends them:
+
+```rust,no_run
+# use elephant::{Database, Elephant, Table};
+# #[derive(Debug, Table)] #[table(name = "users")] pub struct User { pub id: i64, pub name: String }
+# async fn example(db: &Database) -> Result<(), elephant::Error> {
+let mut users = Elephant::new()
+    .select_all()
+    .from(User::table())
+    .order_by(User::id.asc())
+    .stream_as::<User>(db)
+    .await?;
+
+while let Some(user) = users.next().await? {
+    println!("{user:?}");
+}
+# Ok(()) }
+```
+
+- Memory stays flat: only the rows being processed are held, and the server waits while your code works.
+- The stream holds its session until it is dropped. On `&db` it keeps one pooled connection; on `&mut conn` or `&mut tx` the borrow ends when the stream is dropped, so you cannot run another query on that session meanwhile (it does not compile).
+- An error in a later row, such as a division by zero, is returned by `next` after the rows before it.
+- Stopping early is safe: drop the stream. The session finishes or cancels the rest of the statement before its next query.
+
+## Related rows without N+1 queries
+
+Loading the posts of 50 users with one query per user is 51 round trips. [`for_keys`](crate::SelectQuery::for_keys) loads the related rows of every parent in **one** query and groups them by key:
+
+```rust,no_run
+# use elephant::{Database, Elephant, Table};
+# #[derive(Debug, Table)] #[table(name = "users")] pub struct User { pub id: i64, pub name: String }
+# #[derive(Debug, Table)] #[table(name = "posts")] pub struct Post { pub id: i64, pub user_id: i64, pub title: String }
+# async fn example(db: &Database) -> Result<(), elephant::Error> {
+let sql = Elephant::new();
+let users: Vec<User> = sql.select_all().from(User::table()).limit(50).all_as(db).await?;
+
+let posts = sql
+    .select_all()
+    .from(Post::table())
+    .order_by(Post::id.desc())
+    .for_keys(&Post::user_id, users.iter().map(|user| user.id))
+    .all_as::<Post>(db)
+    .await?;
+
+for user in &users {
+    println!("{} wrote {} posts", user.name, posts.of(&user.id).len());
+}
+# Ok(()) }
+```
+
+```sql
+SELECT "posts"."user_id", * FROM "posts" WHERE "posts"."user_id" = ANY ($1) ORDER BY "posts"."id" DESC
+-- $1 = the distinct user ids, as one array
+```
+
+- Nothing is loaded behind your back: `for_keys` is a query you write and await, like any other. Elephant has no lazy loading.
+- The key column is selected first and used to group the rows; `posts.of(&id)` is empty for a parent without rows, and `posts.take(&id)` moves the rows out without cloning.
+- The same call loads the other direction (many-to-one): `users.for_keys(&User::id, posts.iter().map(|post| post.user_id))`, then `authors.of(&post.user_id).first()`.
+- `ORDER BY` orders the rows within each key; `LIMIT` applies to the whole result, not per key.
+- Keys must have the column's type (newtype keys such as `UserId` work) and implement `Eq + Hash`. For a nullable column, the keys are `Some(id)`.
 
 ## Transactions
 

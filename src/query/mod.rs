@@ -8,6 +8,7 @@ mod delete;
 mod entry;
 mod expression;
 mod expression_list;
+mod for_keys;
 mod function;
 mod insert;
 mod insertable;
@@ -32,6 +33,7 @@ pub use delete::{DeleteQuery, UnfilteredDelete};
 pub use entry::Elephant;
 pub use expression::{Expression, IntoExpression, Operand};
 pub use expression_list::IntoExpressionList;
+pub use for_keys::ForKeys;
 pub use function::{
     Averageable, Summable, array_agg, avg, bool_and, bool_or, coalesce, count, count_all,
     dense_rank, exists, first_value, greatest, lag, last_value, lead, least, length, lower, max,

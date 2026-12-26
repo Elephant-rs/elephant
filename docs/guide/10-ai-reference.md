@@ -8,7 +8,7 @@ A dense reference of the whole API, for AI assistants generating Elephant code a
 2. Import from the crate root: `use elephant::{Database, Elephant, PoolOptions, Table, ...};`. Functions (`count`, `sum`, `coalesce`, `excluded`, `exists`, `row_number`, ...) are root items too.
 3. A table is a struct with `#[derive(Table)]` and a **required** `#[table(name = "...")]`. Nullable columns are `Option<T>` fields. Columns are associated constants: `User::email` is a `Column<String>`; the table is `User::table()`.
 4. Every query starts from `Elephant::new()` (a unit struct with no state). Building a query does no I/O.
-5. Run a query with `.all(&db)`, `.one(&db)`, `.optional(&db)` or `.execute(&db)`, and `.await` it. `.all_as::<T>()`, `.one_as::<T>()`, `.optional_as::<T>()` decode into a struct or tuple.
+5. Run a query with `.all(&db)`, `.one(&db)`, `.optional(&db)` or `.execute(&db)`, and `.await` it. `.all_as::<T>()`, `.one_as::<T>()`, `.optional_as::<T>()` decode into a struct or tuple. For large results use `.stream_as::<T>(&db)` and `while let Some(row) = stream.next().await? { }` instead of `.all`.
 6. The filter method is **`where_`** (trailing underscore). Comparisons: `eq ne gt gte lt lte between in_ in_subquery eq_any ne_all is_null is_not_null like ilike`; combine with `.and(..)`, `.or(..)`, `!expr`.
 7. Inserts and updates take **assignments**: `Column.set(value)`; several in a tuple: `.values((A.set(1), B.set(2)))`, `.set((A.set(1), B.set(2)))`.
 8. `UPDATE` and `DELETE` must have `.where_(..)` or an explicit `.all_rows()`; otherwise `.execute` does not exist.
@@ -16,7 +16,7 @@ A dense reference of the whole API, for AI assistants generating Elephant code a
 10. Values are always parameters. Never build SQL with `format!`. For SQL the builder lacks, use `Elephant::new().raw("... $1 ...").bind(value)`.
 11. Transactions: `let mut tx = db.transaction().await?;` run queries with `&mut tx`; `tx.commit().await?`. Dropping without commit rolls back.
 12. Errors are `elephant::Error`. Database errors: `error.as_database_error()` then `.code()` (SQLSTATE, e.g. `"23505"`) and `.constraint()`.
-13. There is no ORM layer: no `save()`, `find()`, relations or lazy loading. Joins are written with an explicit `ON`.
+13. There is no ORM layer: no `save()`, `find()` or lazy loading. Joins are written with an explicit `ON`. To load related rows of many parents, never query inside a loop (N+1): use one query, `.for_keys(&Post::user_id, users.iter().map(|u| u.id)).all_as::<Post>(&db)`, then `posts.of(&user.id)`.
 
 ## Setup
 
@@ -177,7 +177,7 @@ let rows: Vec<(i64, String)> = sql
 
 ## Type mapping
 
-`bool`, `i16`/`i32`/`i64` (`smallint`/`integer`/`bigint`), `f32`/`f64`, `String` (`text`), `Vec<u8>` (`bytea`), `Vec<T>` (arrays), `elephant::Interval`, `#[derive(PgEnum)]` (PostgreSQL enums); with features: `uuid::Uuid`, `chrono::{NaiveDate, NaiveTime, NaiveDateTime, DateTime<Utc>}`, `rust_decimal::Decimal` (`numeric`), `serde_json::Value` and `elephant::Json<T>` (`jsonb`). `Option<T>` is nullable. No unsigned integers. Aggregates: `count`/`count_all` give `i64`; `sum` of `i16`/`i32` gives `i64`, of `f64` gives `f64`; `sum` of `i64` and `avg` of integers give `numeric` (`rust_decimal` feature); `avg` of floats gives `f64`. `SUM`, `AVG`, `MIN` and `MAX` over no rows are `NULL`: decode them with `.one_as::<Option<_>>()`.
+`bool`, `i16`/`i32`/`i64` (`smallint`/`integer`/`bigint`), `f32`/`f64`, `String` (`text`), `Vec<u8>` (`bytea`), `Vec<T>` (arrays), `elephant::Interval`, `#[derive(PgEnum)]` (PostgreSQL enums), `#[derive(PgNewtype)]` on `struct UserId(i64);` (stored as the field's type; columns of `UserId` accept only `UserId`); with features: `uuid::Uuid`, `chrono::{NaiveDate, NaiveTime, NaiveDateTime, DateTime<Utc>}`, `rust_decimal::Decimal` (`numeric`), `serde_json::Value` and `elephant::Json<T>` (`jsonb`). `Option<T>` is nullable. No unsigned integers. Aggregates: `count`/`count_all` give `i64`; `sum` of `i16`/`i32` gives `i64`, of `f64` gives `f64`; `sum` of `i64` and `avg` of integers give `numeric` (`rust_decimal` feature); `avg` of floats gives `f64`. `SUM`, `AVG`, `MIN` and `MAX` over no rows are `NULL`: decode them with `.one_as::<Option<_>>()`.
 
 ## Do not
 

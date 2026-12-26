@@ -8,6 +8,7 @@ use crate::observability;
 use crate::postgres::CompiledQuery;
 use crate::query::{DeleteQuery, InsertQuery, RawQuery, SelectQuery, UpdateQuery};
 
+use super::stream::{RowStream, stream};
 use super::{Executor, ExpectedRows, FromProjection, FromRow, Projected, RowCountError};
 
 async fn all<R: FromRow, E: Executor>(query: &CompiledQuery, executor: E) -> Result<Vec<R>, Error> {
@@ -101,6 +102,27 @@ macro_rules! typed_rows {
                 ) -> Result<Option<R>, Error> {
                     optional(&self.to_sql()?, executor, ExpectedRows::AtMostOne).await
                 }
+
+                /// Runs the statement and returns its rows as a
+                /// [`RowStream`], read and decoded one at a time instead
+                /// of collected into a `Vec`.
+                pub async fn stream<'e>(
+                    &self,
+                    executor: impl Executor + 'e,
+                ) -> Result<RowStream<'e, O::Row>, Error>
+                where
+                    O: Projected,
+                {
+                    stream(&self.to_sql()?, executor).await
+                }
+
+                /// Like `stream`, decoding into `R`. See [`FromProjection`].
+                pub async fn stream_as<'e, R: FromProjection<O>>(
+                    &self,
+                    executor: impl Executor + 'e,
+                ) -> Result<RowStream<'e, R>, Error> {
+                    stream(&self.to_sql()?, executor).await
+                }
             }
         )+
     };
@@ -153,6 +175,23 @@ impl RawQuery {
         executor: E,
     ) -> Result<Option<R>, Error> {
         optional(&self.to_sql(), executor, ExpectedRows::AtMostOne).await
+    }
+
+    /// Runs the statement and returns its rows as a [`RowStream`], read
+    /// one at a time.
+    pub async fn stream<'e>(
+        &self,
+        executor: impl Executor + 'e,
+    ) -> Result<RowStream<'e, Row>, Error> {
+        stream(&self.to_sql(), executor).await
+    }
+
+    /// Like `stream`, decoding every row into `R`.
+    pub async fn stream_as<'e, R: FromRow>(
+        &self,
+        executor: impl Executor + 'e,
+    ) -> Result<RowStream<'e, R>, Error> {
+        stream(&self.to_sql(), executor).await
     }
 
     /// Runs the statement and returns the number of rows it affected.
