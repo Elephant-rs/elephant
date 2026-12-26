@@ -7,6 +7,8 @@ use crate::pool::{Database, PooledConnection};
 use crate::postgres::CompiledQuery;
 use crate::transaction::{Savepoint, Transaction};
 
+use super::stream::Session;
+
 pub(crate) mod sealed {
     use super::*;
 
@@ -17,6 +19,11 @@ pub(crate) mod sealed {
         ) -> impl Future<Output = Result<Vec<Row>, Error>> + Send;
 
         fn execute(self, query: &CompiledQuery) -> impl Future<Output = Result<u64, Error>> + Send;
+
+        /// The session a stream reads from, held for the stream's life.
+        fn session<'a>(self) -> impl Future<Output = Result<Session<'a>, Error>> + Send
+        where
+            Self: 'a;
     }
 }
 
@@ -38,6 +45,13 @@ impl sealed::Executor for &Database {
 
     async fn execute(self, query: &CompiledQuery) -> Result<u64, Error> {
         self.acquire().await?.execute(query).await
+    }
+
+    async fn session<'a>(self) -> Result<Session<'a>, Error>
+    where
+        Self: 'a,
+    {
+        Ok(Session::Pooled(Box::new(self.acquire().await?)))
     }
 }
 
@@ -61,6 +75,14 @@ macro_rules! session_executor {
                 ) -> impl Future<Output = Result<u64, Error>> + Send {
                     let $session = self;
                     $connection.execute(query)
+                }
+
+                fn session<'a>(self) -> impl Future<Output = Result<Session<'a>, Error>> + Send
+                where
+                    Self: 'a,
+                {
+                    let $session = self;
+                    std::future::ready(Ok(Session::Borrowed($connection)))
                 }
             }
 

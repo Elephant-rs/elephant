@@ -71,6 +71,10 @@ name = "newtype"
 required-features = ["derive"]
 
 [[test]]
+name = "stream"
+required-features = ["derive"]
+
+[[test]]
 name = "tls"
 required-features = ["tls"]
 

@@ -364,7 +364,9 @@ pub use client::{
 };
 pub use decode::{Decode, DecodeError, Row, RowIndex};
 pub use error::Error;
-pub use execution::{Executor, ExpectedRows, FromProjection, FromRow, Projected, RowCountError};
+pub use execution::{
+    Executor, ExpectedRows, FromProjection, FromRow, Projected, RowCountError, RowStream,
+};
 pub use pool::{Database, PoolError, PoolOptions, PooledConnection};
 pub use transaction::{
     IsolationLevel, Savepoint, Transaction, TransactionError, TransactionOptions,

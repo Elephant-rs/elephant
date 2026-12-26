@@ -12,6 +12,7 @@ A query does nothing until you run it with one of these methods and `.await` the
 | `.execute(executor)` | `u64`, the affected rows | - |
 | `.all_as::<T>(executor)` | `Vec<T>` | - |
 | `.one_as::<T>(executor)` / `.optional_as::<T>(executor)` | `T` / `Option<T>` | as `one` / `optional` |
+| `.stream(executor)` / `.stream_as::<T>(executor)` | [`RowStream`](crate::RowStream), rows one at a time | see [Streaming](#streaming) |
 
 `Row` is the row type the query's projection gives (`String`, `(i64, String)`, ...; see [Select](crate::guide::select)). The `_as` variants decode into another type: a struct that derives `Table`, or a tuple with `Option<T>` where you expect `NULL`.
 
@@ -137,6 +138,32 @@ let found: Vec<Found> = sql
 ```
 
 Never format values into the SQL string (`format!("... '{input}'")`): bind them.
+
+## Streaming
+
+`.all` collects every row into a `Vec`. For results too large for memory, such as exports, reports or batch jobs, `.stream` reads and decodes the rows one at a time as the server sends them:
+
+```rust,no_run
+# use elephant::{Database, Elephant, Table};
+# #[derive(Debug, Table)] #[table(name = "users")] pub struct User { pub id: i64, pub name: String }
+# async fn example(db: &Database) -> Result<(), elephant::Error> {
+let mut users = Elephant::new()
+    .select_all()
+    .from(User::table())
+    .order_by(User::id.asc())
+    .stream_as::<User>(db)
+    .await?;
+
+while let Some(user) = users.next().await? {
+    println!("{user:?}");
+}
+# Ok(()) }
+```
+
+- Memory stays flat: only the rows being processed are held, and the server waits while your code works.
+- The stream holds its session until it is dropped. On `&db` it keeps one pooled connection; on `&mut conn` or `&mut tx` the borrow ends when the stream is dropped, so you cannot run another query on that session meanwhile (it does not compile).
+- An error in a later row, such as a division by zero, is returned by `next` after the rows before it.
+- Stopping early is safe: drop the stream. The session finishes or cancels the rest of the statement before its next query.
 
 ## Transactions
 

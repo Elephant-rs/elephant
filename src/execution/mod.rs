@@ -8,7 +8,9 @@ mod error;
 mod executor;
 mod fetch;
 mod from_row;
+mod stream;
 
 pub use error::{ExpectedRows, RowCountError};
 pub use executor::Executor;
 pub use from_row::{FromProjection, FromRow, Projected};
+pub use stream::RowStream;

@@ -10,6 +10,9 @@ All notable changes to Elephant are documented in this file.
   `struct UserId(i64)`, becomes a column, parameter and result type stored
   as its field's PostgreSQL type. Columns of a newtype accept only that
   newtype, and it also reads `DOMAIN` columns over the field type.
+- `.stream()` and `.stream_as::<T>()` on every query that returns rows:
+  a `RowStream` reads and decodes rows one at a time, so large results are
+  never held in memory. Dropping a stream early is safe.
 
 ## [0.2.0]
 

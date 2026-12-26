@@ -8,7 +8,7 @@ A dense reference of the whole API, for AI assistants generating Elephant code a
 2. Import from the crate root: `use elephant::{Database, Elephant, PoolOptions, Table, ...};`. Functions (`count`, `sum`, `coalesce`, `excluded`, `exists`, `row_number`, ...) are root items too.
 3. A table is a struct with `#[derive(Table)]` and a **required** `#[table(name = "...")]`. Nullable columns are `Option<T>` fields. Columns are associated constants: `User::email` is a `Column<String>`; the table is `User::table()`.
 4. Every query starts from `Elephant::new()` (a unit struct with no state). Building a query does no I/O.
-5. Run a query with `.all(&db)`, `.one(&db)`, `.optional(&db)` or `.execute(&db)`, and `.await` it. `.all_as::<T>()`, `.one_as::<T>()`, `.optional_as::<T>()` decode into a struct or tuple.
+5. Run a query with `.all(&db)`, `.one(&db)`, `.optional(&db)` or `.execute(&db)`, and `.await` it. `.all_as::<T>()`, `.one_as::<T>()`, `.optional_as::<T>()` decode into a struct or tuple. For large results use `.stream_as::<T>(&db)` and `while let Some(row) = stream.next().await? { }` instead of `.all`.
 6. The filter method is **`where_`** (trailing underscore). Comparisons: `eq ne gt gte lt lte between in_ in_subquery eq_any ne_all is_null is_not_null like ilike`; combine with `.and(..)`, `.or(..)`, `!expr`.
 7. Inserts and updates take **assignments**: `Column.set(value)`; several in a tuple: `.values((A.set(1), B.set(2)))`, `.set((A.set(1), B.set(2)))`.
 8. `UPDATE` and `DELETE` must have `.where_(..)` or an explicit `.all_rows()`; otherwise `.execute` does not exist.
