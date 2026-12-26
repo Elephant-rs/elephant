@@ -2,7 +2,7 @@
 
 All notable changes to Elephant are documented in this file.
 
-## [Unreleased]
+## [0.3.0]
 
 ### Added
 

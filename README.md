@@ -44,7 +44,7 @@ cargo add elephant
 
 That is the only dependency you need: `#[elephant::main]` starts the async runtime. If your application already uses Tokio (axum, actix, ...), keep your `#[tokio::main]`; Elephant runs on it.
 
-One crate, everything opt-in: turn on only the features you use, for example `elephant = { version = "0.2", features = ["tls", "chrono", "uuid"] }`.
+One crate, everything opt-in: turn on only the features you use, for example `elephant = { version = "0.3", features = ["tls", "chrono", "uuid"] }`.
 
 It needs Rust 1.89+ and PostgreSQL 15 or newer. PostgreSQL 18 is tested in CI.
 

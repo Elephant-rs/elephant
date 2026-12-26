@@ -24,7 +24,7 @@ async fn finds_users() {
 
 If your application already uses Tokio, for example a web server with axum, keep its `#[tokio::main]` and `#[tokio::test]`: Elephant runs on that runtime, and you can turn the `runtime` feature off.
 
-Add features as you need them, for example `elephant = { version = "0.2", features = ["tls", "chrono", "uuid"] }`. The [features table](crate::guide) lists them all.
+Add features as you need them, for example `elephant = { version = "0.3", features = ["tls", "chrono", "uuid"] }`. The [features table](crate::guide) lists them all.
 
 ## Describe a table
 
