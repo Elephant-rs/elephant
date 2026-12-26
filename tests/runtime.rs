@@ -19,17 +19,28 @@ async fn the_question_mark_returns_the_declared_error() -> Result<(), std::num::
     Ok(())
 }
 
-// Elephant's own timers and I/O need the runtime's drivers enabled.
+// Elephant's own timers and I/O need the runtime's drivers enabled. The
+// server is a local listener that closes each connection at once, so the
+// connection fails quickly without depending on the machine's network.
 #[elephant::test]
 async fn timers_and_network_work_inside_the_runtime() {
-    let started = std::time::Instant::now();
-    let refused = tokio::time::timeout(
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bind a local port");
+    let port = listener.local_addr().expect("local address").port();
+    std::thread::spawn(move || {
+        if let Ok((stream, _)) = listener.accept() {
+            drop(stream);
+        }
+    });
+
+    let closed = tokio::time::timeout(
         Duration::from_secs(5),
-        Connection::connect("postgres://nobody@127.0.0.1:1/none"),
+        Connection::connect(&format!("postgres://nobody@127.0.0.1:{port}/none")),
     )
     .await;
-    assert!(matches!(refused, Ok(Err(_))), "port 1 refuses connections");
-    assert!(started.elapsed() < Duration::from_secs(5));
+    assert!(
+        matches!(closed, Ok(Err(_))),
+        "a server that closes the connection is an error, before the timeout"
+    );
 }
 
 #[elephant::test]
