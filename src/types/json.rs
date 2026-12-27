@@ -40,7 +40,9 @@ scalar_type!(
     serde_json::Value, "serde_json::Value", SqlType::Jsonb,
     element: oid::JSONB, arrays: [oid::array::JSONB, oid::array::JSON],
     value: |value| json_value(&value),
-    decode: [oid::JSONB] => |bytes| serde_json::from_slice(json_text(oid::JSONB, bytes)?).ok(),
+    decode_by_type: [oid::JSON, oid::JSONB] => |type_oid, bytes| {
+        serde_json::from_slice(json_text(type_oid, bytes)?).ok()
+    },
 );
 
 impl<T: Serialize> Sealed for Json<T> {}
