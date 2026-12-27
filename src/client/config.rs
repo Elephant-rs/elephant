@@ -156,6 +156,11 @@ impl ConnectOptions {
     /// How many prepared statements each connection keeps. `0` disables
     /// the cache: every statement is parsed again, which connection poolers
     /// in transaction mode require.
+    ///
+    /// When a schema change alters the columns a cached statement returns,
+    /// its next run on each connection fails with `0A000` (*cached plan
+    /// must not change result type*); the connection then forgets it, and
+    /// the run after that prepares it again.
     pub fn statement_cache_capacity(mut self, capacity: usize) -> Self {
         self.statement_cache_capacity = capacity;
         self

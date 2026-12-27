@@ -287,3 +287,11 @@ tx.commit().await?;
 ## Statement cache
 
 Elephant prepares each distinct SQL text once per connection and reuses the prepared statement, so queries built in a loop or a handler pay the parse cost once. The cache size is set with [`ConnectOptions::statement_cache_capacity`](crate::ConnectOptions::statement_cache_capacity); see [Connections](crate::guide::connections).
+
+**After a schema change, a cached statement can fail once per connection.** When `ALTER TABLE` changes the columns a prepared statement returns (a column's type, or any added or dropped column under `SELECT *`), PostgreSQL refuses to run it with `0A000` *cached plan must not change result type*. Elephant then forgets that statement on that connection, so the next run prepares it again and succeeds; it does not retry by itself, because the failed statement may have been part of a transaction, which the error aborted. Changes that keep the result columns (a new index, a constraint, a column outside the select list) are replanned silently.
+
+To avoid the error:
+
+- run migrations before the application opens its pool, which is the usual deploy order;
+- otherwise, outside a transaction, retry a query once when `error.as_database_error()` has code `0A000`;
+- or disable the cache with `statement_cache_capacity(0)`, at the cost of parsing every statement.
