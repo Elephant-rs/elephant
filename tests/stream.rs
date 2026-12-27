@@ -3,7 +3,7 @@
 
 use std::time::Duration;
 
-use elephant::{Connection, Database, Elephant, Error, PoolOptions, Row, Table};
+use elephant::{Connection, Database, Elephant, Error, PoolOptions, Row, Table, TransactionError};
 
 fn database_url() -> String {
     std::env::var("ELEPHANT_TEST_DATABASE_URL")
@@ -177,5 +177,68 @@ async fn a_pooled_stream_returns_its_connection_when_dropped() -> Result<(), Err
 
     let row = Elephant::new().raw("SELECT 'pool' ").one(&database).await?;
     assert_eq!(row.get::<String, _>(0).ok().as_deref(), Some("pool"));
+    Ok(())
+}
+
+// A statement still running after the recovery grace is cancelled, and a
+// cancelled statement aborts the transaction it runs in, as any failed
+// statement does in PostgreSQL. A result that finishes within the grace
+// leaves the transaction intact, and so does rolling back a savepoint
+// around a stream that had to be cancelled.
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn an_abandoned_stream_in_a_transaction() -> Result<(), Error> {
+    let mut connection = connect().await;
+
+    let mut transaction = connection.transaction().await?;
+    let mut rows = Elephant::new()
+        .raw("SELECT g FROM generate_series(1, 100) AS g")
+        .stream_as::<i32>(&mut transaction)
+        .await?;
+    assert_eq!(rows.next().await?, Some(1));
+    drop(rows);
+    let row = Elephant::new()
+        .raw("SELECT 1")
+        .one(&mut transaction)
+        .await?;
+    assert_eq!(row.get::<i32, _>(0).ok(), Some(1));
+    transaction.commit().await?;
+
+    let mut transaction = connection.transaction().await?;
+    let mut rows = Elephant::new()
+        .raw("SELECT g FROM generate_series(1, 50000000) AS g")
+        .stream_as::<i32>(&mut transaction)
+        .await?;
+    assert_eq!(rows.next().await?, Some(1));
+    drop(rows);
+    let error = Elephant::new().raw("SELECT 1").one(&mut transaction).await;
+    assert!(
+        matches!(&error, Err(Error::Database(error)) if error.code() == "25P02"),
+        "{error:?}"
+    );
+    let committed = transaction.commit().await;
+    assert!(
+        matches!(
+            committed,
+            Err(Error::Transaction(TransactionError::RolledBack))
+        ),
+        "{committed:?}"
+    );
+
+    let mut transaction = connection.transaction().await?;
+    let mut savepoint = transaction.savepoint().await?;
+    let mut rows = Elephant::new()
+        .raw("SELECT g FROM generate_series(1, 50000000) AS g")
+        .stream_as::<i32>(&mut savepoint)
+        .await?;
+    assert_eq!(rows.next().await?, Some(1));
+    drop(rows);
+    savepoint.rollback().await?;
+    let row = Elephant::new()
+        .raw("SELECT 2")
+        .one(&mut transaction)
+        .await?;
+    assert_eq!(row.get::<i32, _>(0).ok(), Some(2));
+    transaction.commit().await?;
     Ok(())
 }

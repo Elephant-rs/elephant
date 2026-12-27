@@ -35,9 +35,16 @@ impl Session<'_> {
 /// `&Database` keeps one pooled connection. Rows are read as they arrive,
 /// and the server waits while the application processes them.
 ///
-/// Dropping the stream before its last row is safe: the session finishes
-/// the statement on its next use, cancelling it if the remaining rows do
-/// not arrive within a moment, before it runs anything else.
+/// Dropping the stream before its last row leaves the session usable: on
+/// its next use it finishes the statement, cancelling it if the remaining
+/// rows do not arrive within 100 ms, before it runs anything else. Inside a
+/// transaction a cancelled statement aborts the transaction, as any failed
+/// statement does in PostgreSQL: the next query fails with
+/// `in_failed_sql_transaction` (25P02) and `commit` with
+/// [`TransactionError::RolledBack`](crate::TransactionError::RolledBack).
+/// To stop early without losing the transaction, limit the query instead
+/// (`LIMIT`, or a narrower `WHERE`), or stream it in a savepoint and roll
+/// that back.
 ///
 /// ```no_run
 /// # async fn example(db: &elephant::Database) -> Result<(), elephant::Error> {

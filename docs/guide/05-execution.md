@@ -164,7 +164,8 @@ while let Some(user) = users.next().await? {
 - Memory stays flat: only the rows being processed are held, and the server waits while your code works.
 - The stream holds its session until it is dropped. On `&db` it keeps one pooled connection; on `&mut conn` or `&mut tx` the borrow ends when the stream is dropped, so you cannot run another query on that session meanwhile (it does not compile).
 - An error in a later row, such as a division by zero, is returned by `next` after the rows before it.
-- Stopping early is safe: drop the stream. The session finishes or cancels the rest of the statement before its next query.
+- Stopping early leaves the session usable: drop the stream. Before its next query the session reads the rest of the result, or cancels the statement if the rest does not arrive within 100 ms.
+- **Inside a transaction, a cancelled statement aborts the transaction**, as any failed statement does in PostgreSQL: the next query fails with `25P02` and `commit` returns [`TransactionError::RolledBack`](crate::TransactionError::RolledBack). If you may stop early in a transaction, bound the query (`LIMIT`, a narrower `WHERE`), or stream it in a savepoint and roll the savepoint back when you stop.
 
 ## Related rows without N+1 queries
 
