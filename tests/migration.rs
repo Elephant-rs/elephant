@@ -483,6 +483,56 @@ async fn concurrent_runs_apply_each_migration_once() {
     reset(&mut setup, &["m09_concurrent_migrations", "m09_concurrent"]).await;
 }
 
+// CREATE INDEX CONCURRENTLY waits for every transaction with an older
+// snapshot, which included a run blocked in pg_advisory_lock: PostgreSQL
+// detected the cycle and failed one side with 40P01.
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn concurrent_runs_wait_for_an_index_built_concurrently() {
+    let mut setup = connect().await;
+    let relations = ["m09_concurrent_index_migrations", "m09_concurrent_index"];
+    reset(&mut setup, &relations).await;
+    let directory = scratch("concurrent_index");
+    write(
+        &directory,
+        "1_table",
+        "CREATE TABLE m09_concurrent_index (id int);",
+        None,
+    );
+    write(
+        &directory,
+        "2_index",
+        "-- elephant:no-transaction\nSELECT pg_sleep(0.3);\n\
+         CREATE INDEX CONCURRENTLY m09_concurrent_index_id ON m09_concurrent_index (id);",
+        None,
+    );
+    let migrator = Migrator::new(Migrations::from_directory(&directory).unwrap())
+        .table("m09_concurrent_index_migrations");
+    let (mut a, mut b, mut c, mut d) = (
+        connect().await,
+        connect().await,
+        connect().await,
+        connect().await,
+    );
+    let results = tokio::join!(
+        migrator.run(&mut a),
+        migrator.run(&mut b),
+        migrator.run(&mut c),
+        migrator.run(&mut d),
+    );
+    let mut applied = Vec::new();
+    for result in [results.0, results.1, results.2, results.3] {
+        applied.push(result.expect("run").applied.len());
+    }
+    applied.sort();
+    assert_eq!(applied, [0, 0, 0, 2]);
+    assert_eq!(
+        recorded(&mut setup, "m09_concurrent_index_migrations").await,
+        [1, 2]
+    );
+    reset(&mut setup, &relations).await;
+}
+
 #[tokio::test]
 #[ignore = "requires PostgreSQL"]
 async fn changed_and_missing_migrations_are_detected() {

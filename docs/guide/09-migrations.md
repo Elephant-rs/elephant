@@ -20,7 +20,7 @@ migrations/
 - A script whose first line is `-- elephant:no-transaction` runs outside a transaction, one statement at a time, for statements PostgreSQL refuses inside one (`CREATE INDEX CONCURRENTLY`).
 - Without `down.sql`, a migration cannot be reverted.
 - Applied migrations are recorded in the `elephant_migrations` table with a SHA-256 checksum. Editing an applied `up.sql` is detected and refused.
-- A PostgreSQL advisory lock serializes runs, so several instances of your service can start at once.
+- A PostgreSQL advisory lock serializes runs, so several instances of your service can start at once, also when a migration runs `CREATE INDEX CONCURRENTLY`: a waiting instance retries the lock every 100 ms instead of blocking inside a statement, which the index build would wait for.
 
 ## From the command line
 
