@@ -2,6 +2,30 @@
 
 All notable changes to Elephant are documented in this file.
 
+## [0.3.1]
+
+### Fixed
+
+- Concurrent migration runs no longer deadlock (`40P01`) when a migration
+  runs `CREATE INDEX CONCURRENTLY`: a waiting run retries
+  `pg_try_advisory_lock` every 100 ms instead of blocking in
+  `pg_advisory_lock`, which the index build waited for.
+- `serde_json::Value` decodes `json` columns and `json[]` elements, not
+  only `jsonb`, as documented.
+- A result that cannot be decoded into the requested type, such as a
+  tuple projection read as a struct, gets a compiler message that says so
+  instead of an unexplained `Decode` bound.
+
+### Documentation
+
+- Dropping a stream whose statement must be cancelled aborts the
+  enclosing transaction; the guide says so and shows how to stop early
+  safely (a bounded query, or a savepoint).
+- A cached statement fails once per connection with `0A000` after a
+  schema change alters its result columns; the guide explains why and how
+  to avoid it.
+- The compile-error table shows the messages the compiler prints.
+
 ## [0.3.0]
 
 ### Added
