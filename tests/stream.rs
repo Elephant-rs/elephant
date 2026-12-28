@@ -149,7 +149,7 @@ async fn an_error_in_a_later_row_follows_the_rows_before_it() -> Result<(), Erro
 async fn an_abandoned_stream_leaves_the_connection_usable() -> Result<(), Error> {
     let mut connection = connect().await;
     let mut rows = Elephant::new()
-        .raw("SELECT g FROM generate_series(1, 50000000) AS g")
+        .raw("SELECT generate_series(1, 50000000)")
         .stream_as::<i32>(&mut connection)
         .await?;
     assert_eq!(rows.next().await?, Some(1));
@@ -169,7 +169,7 @@ async fn an_abandoned_stream_leaves_the_connection_usable() -> Result<(), Error>
 async fn a_pooled_stream_returns_its_connection_when_dropped() -> Result<(), Error> {
     let database = single_connection_pool().await;
     let mut rows = Elephant::new()
-        .raw("SELECT g FROM generate_series(1, 50000000) AS g")
+        .raw("SELECT generate_series(1, 50000000)")
         .stream_as::<i32>(&database)
         .await?;
     assert_eq!(rows.next().await?, Some(1));
@@ -180,65 +180,115 @@ async fn a_pooled_stream_returns_its_connection_when_dropped() -> Result<(), Err
     Ok(())
 }
 
-// A statement still running after the recovery grace is cancelled, and a
-// cancelled statement aborts the transaction it runs in, as any failed
-// statement does in PostgreSQL. A result that finishes within the grace
-// leaves the transaction intact, and so does rolling back a savepoint
-// around a stream that had to be cancelled.
-#[tokio::test]
-#[ignore = "requires PostgreSQL"]
-async fn an_abandoned_stream_in_a_transaction() -> Result<(), Error> {
-    let mut connection = connect().await;
+/// Reads `count` rows of a stream of integers, checking they count from 1.
+async fn read_rows(rows: &mut elephant::RowStream<'_, i32>, count: i32) -> Result<(), Error> {
+    for expected in 1..=count {
+        assert_eq!(rows.next().await?, Some(expected));
+    }
+    Ok(())
+}
 
-    let mut transaction = connection.transaction().await?;
-    let mut rows = Elephant::new()
-        .raw("SELECT g FROM generate_series(1, 100) AS g")
-        .stream_as::<i32>(&mut transaction)
-        .await?;
-    assert_eq!(rows.next().await?, Some(1));
-    drop(rows);
+async fn still_usable(transaction: &mut elephant::Transaction<'_>) -> Result<(), Error> {
     let row = Elephant::new()
         .raw("SELECT 1")
-        .one(&mut transaction)
+        .one(&mut *transaction)
         .await?;
     assert_eq!(row.get::<i32, _>(0).ok(), Some(1));
-    transaction.commit().await?;
+    Ok(())
+}
 
+// Inside a transaction a stream asks for its rows in batches, so dropping
+// it never cancels the statement, which would abort the transaction:
+// mid-batch the rest of the batch is drained, and between batches there is
+// nothing to finish.
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn an_abandoned_stream_keeps_its_transaction() -> Result<(), Error> {
+    let mut connection = connect().await;
+    let huge = "SELECT generate_series(1, 50000000)";
+    for stop_after in [1, 999, 1000, 1001, 2500] {
+        let mut transaction = connection.transaction().await?;
+        Elephant::new()
+            .raw("CREATE TEMPORARY TABLE stream_kept (id int) ON COMMIT DROP")
+            .execute(&mut transaction)
+            .await?;
+        let mut rows = Elephant::new()
+            .raw(huge)
+            .stream_as::<i32>(&mut transaction)
+            .await?;
+        read_rows(&mut rows, stop_after).await?;
+        drop(rows);
+        still_usable(&mut transaction).await?;
+        Elephant::new()
+            .raw("INSERT INTO stream_kept VALUES ($1)")
+            .bind(stop_after)
+            .execute(&mut transaction)
+            .await?;
+        transaction.commit().await?;
+    }
+    Ok(())
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn a_stream_in_a_transaction_reads_every_batch() -> Result<(), Error> {
+    let mut connection = connect().await;
     let mut transaction = connection.transaction().await?;
+    for total in [0, 1, 1000, 1001, 3000] {
+        let mut rows = Elephant::new()
+            .raw("SELECT g FROM generate_series(1, $1) AS g")
+            .bind(total)
+            .stream_as::<i32>(&mut transaction)
+            .await?;
+        read_rows(&mut rows, total).await?;
+        assert_eq!(rows.next().await?, None);
+        assert_eq!(rows.next().await?, None);
+    }
+
+    // An error in a later batch follows the rows before it, and then
+    // aborts the transaction as any failed statement does.
     let mut rows = Elephant::new()
-        .raw("SELECT g FROM generate_series(1, 50000000) AS g")
+        .raw("SELECT 2500 / (2500 - g) FROM generate_series(1, 3000) AS g")
         .stream_as::<i32>(&mut transaction)
         .await?;
-    assert_eq!(rows.next().await?, Some(1));
+    let mut read = 0;
+    let error = loop {
+        match rows.next().await {
+            Ok(Some(_)) => read += 1,
+            Ok(None) => panic!("the division by zero was not reported"),
+            Err(error) => break error,
+        }
+    };
     drop(rows);
-    let error = Elephant::new().raw("SELECT 1").one(&mut transaction).await;
+    assert_eq!(read, 2499);
     assert!(
-        matches!(&error, Err(Error::Database(error)) if error.code() == "25P02"),
+        matches!(&error, Error::Database(error) if error.code() == "22012"),
         "{error:?}"
     );
-    let committed = transaction.commit().await;
-    assert!(
-        matches!(
-            committed,
-            Err(Error::Transaction(TransactionError::RolledBack))
-        ),
-        "{committed:?}"
-    );
+    assert!(matches!(
+        transaction.commit().await,
+        Err(Error::Transaction(TransactionError::RolledBack))
+    ));
+    Ok(())
+}
 
+// Outside a transaction, a statement still running after the recovery
+// grace is cancelled; that aborts nothing, and the savepoint shown in the
+// guide also keeps the transaction around a stream.
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn an_abandoned_stream_in_a_savepoint() -> Result<(), Error> {
+    let mut connection = connect().await;
     let mut transaction = connection.transaction().await?;
     let mut savepoint = transaction.savepoint().await?;
     let mut rows = Elephant::new()
-        .raw("SELECT g FROM generate_series(1, 50000000) AS g")
+        .raw("SELECT generate_series(1, 50000000)")
         .stream_as::<i32>(&mut savepoint)
         .await?;
     assert_eq!(rows.next().await?, Some(1));
     drop(rows);
     savepoint.rollback().await?;
-    let row = Elephant::new()
-        .raw("SELECT 2")
-        .one(&mut transaction)
-        .await?;
-    assert_eq!(row.get::<i32, _>(0).ok(), Some(2));
+    still_usable(&mut transaction).await?;
     transaction.commit().await?;
     Ok(())
 }

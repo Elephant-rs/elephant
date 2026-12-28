@@ -10,8 +10,8 @@ A query does nothing until you run it with one of these methods and `.await` the
 | `.one(executor)` | `Row` | zero rows or more than one |
 | `.optional(executor)` | `Option<Row>` | more than one row |
 | `.execute(executor)` | `u64`, the affected rows | - |
-| `.all_as::<T>(executor)` | `Vec<T>` | - |
-| `.one_as::<T>(executor)` / `.optional_as::<T>(executor)` | `T` / `Option<T>` | as `one` / `optional` |
+| `.all_as::<T, _>(executor)` | `Vec<T>` | - |
+| `.one_as::<T, _>(executor)` / `.optional_as::<T, _>(executor)` | `T` / `Option<T>` | as `one` / `optional` |
 | `.stream(executor)` / `.stream_as::<T>(executor)` | [`RowStream`](crate::RowStream), rows one at a time | see [Streaming](#streaming) |
 | `.for_keys(&column, keys).all(executor)` / `.all_as::<T>(executor)` | [`RowsByKey`](crate::RowsByKey), rows grouped by key | see [Related rows](#related-rows-without-n1-queries) |
 
@@ -71,7 +71,7 @@ let rows: Vec<(i64, String, Option<String>)> = Elephant::new()
 
 ### Into a struct
 
-`.all_as::<T>()` decodes rows into any [`FromRow`](crate::FromRow) type. A struct that derives `Table` matches columns to fields **by name**, so select the columns the struct has, usually with `select_all()`:
+`.all_as::<T, _>(executor)` decodes rows into any [`FromRow`](crate::FromRow) type. A struct that derives `Table` matches columns to fields **by name**, so select the columns the struct has, usually with `select_all()`:
 
 ```rust,no_run
 # use elephant::{Database, Elephant, Table};
@@ -164,8 +164,8 @@ while let Some(user) = users.next().await? {
 - Memory stays flat: only the rows being processed are held, and the server waits while your code works.
 - The stream holds its session until it is dropped. On `&db` it keeps one pooled connection; on `&mut conn` or `&mut tx` the borrow ends when the stream is dropped, so you cannot run another query on that session meanwhile (it does not compile).
 - An error in a later row, such as a division by zero, is returned by `next` after the rows before it.
-- Stopping early leaves the session usable: drop the stream. Before its next query the session reads the rest of the result, or cancels the statement if the rest does not arrive within 100 ms.
-- **Inside a transaction, a cancelled statement aborts the transaction**, as any failed statement does in PostgreSQL: the next query fails with `25P02` and `commit` returns [`TransactionError::RolledBack`](crate::TransactionError::RolledBack). If you may stop early in a transaction, bound the query (`LIMIT`, a narrower `WHERE`), or stream it in a savepoint and roll the savepoint back when you stop.
+- Stopping early is safe: drop the stream. Outside a transaction, the session reads the rest of the result before its next query, or cancels the statement if the rest does not arrive within 100 ms.
+- Inside a transaction (`&mut tx`), the stream asks for rows in batches of 1000, so stopping early never cancels the statement, which would abort the transaction: at most the rest of the current batch is read, and the transaction continues.
 
 ## Related rows without N+1 queries
 
@@ -288,10 +288,6 @@ tx.commit().await?;
 
 Elephant prepares each distinct SQL text once per connection and reuses the prepared statement, so queries built in a loop or a handler pay the parse cost once. The cache size is set with [`ConnectOptions::statement_cache_capacity`](crate::ConnectOptions::statement_cache_capacity); see [Connections](crate::guide::connections).
 
-**After a schema change, a cached statement can fail once per connection.** When `ALTER TABLE` changes the columns a prepared statement returns (a column's type, or any added or dropped column under `SELECT *`), PostgreSQL refuses to run it with `0A000` *cached plan must not change result type*. Elephant then forgets that statement on that connection, so the next run prepares it again and succeeds; it does not retry by itself, because the failed statement may have been part of a transaction, which the error aborted. Changes that keep the result columns (a new index, a constraint, a column outside the select list) are replanned silently.
+**Schema changes while the application runs.** When `ALTER TABLE` changes the columns a prepared statement returns (a column's type, or any added or dropped column under `SELECT *`), PostgreSQL refuses to run it with `0A000` *cached plan must not change result type*; `DEALLOCATE ALL` makes it fail with `26000`. Outside a transaction Elephant prepares the statement again and reruns it once, which is safe because it failed before running. **Inside a transaction the error is returned**: it has already aborted the transaction, so retry the whole transaction. The statement is prepared again on its next use either way. Changes that keep the result columns (a new index, a constraint, a column outside the select list) are replanned silently.
 
-To avoid the error:
-
-- run migrations before the application opens its pool, which is the usual deploy order;
-- otherwise, outside a transaction, retry a query once when `error.as_database_error()` has code `0A000`;
-- or disable the cache with `statement_cache_capacity(0)`, at the cost of parsing every statement.
+To avoid the error inside transactions, run migrations before the application opens its pool (the usual deploy order), or disable the cache with `statement_cache_capacity(0)`, at the cost of parsing every statement.

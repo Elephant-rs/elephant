@@ -27,6 +27,12 @@ use super::{
 /// that operation to finish on its own before cancelling it.
 const RECOVERY_GRACE: Duration = Duration::from_millis(100);
 
+/// Rows a streamed statement asks for at a time inside a transaction.
+/// There the portal survives each `Sync`, so the stream can stop between
+/// batches, or after draining at most one, without cancelling the
+/// statement, which would abort the transaction.
+const STREAM_BATCH_ROWS: u32 = 1000;
+
 /// SQLSTATEs after which a cached prepared statement can no longer be used:
 /// it no longer exists, or its result type changed.
 const INVALID_SQL_STATEMENT_NAME: &str = "26000";
@@ -68,6 +74,10 @@ pub struct Connection {
     /// Whether the request in flight used the extended query protocol,
     /// which ends with `Sync`, rather than the simple one.
     extended: bool,
+    /// Whether the request in flight returns at most one batch of a
+    /// streamed statement: if abandoned, it is drained rather than
+    /// cancelled.
+    bounded: bool,
     /// Session advisory locks taken with `advisory_lock` and not released.
     /// A recycled session holding any runs `pg_advisory_unlock_all()`.
     advisory_locks: u64,
@@ -144,6 +154,12 @@ pub(crate) struct StreamedStatement {
     sent: Sent,
     progress: Progress,
     finished: bool,
+    /// The rows are asked for in batches of [`STREAM_BATCH_ROWS`].
+    batched: bool,
+    /// The statement to send again if it fails as a forgotten cached
+    /// statement, as [`Connection::exchange`] does: kept only outside a
+    /// transaction and until the first row.
+    retry: Option<CompiledQuery>,
 }
 
 /// How an exchange asks for results.
@@ -197,6 +213,7 @@ impl Connection {
             notifications: VecDeque::new(),
             listening: false,
             extended: true,
+            bounded: false,
             advisory_locks: 0,
             buffer: Vec::new(),
             created_at: Instant::now(),
@@ -700,6 +717,13 @@ impl Connection {
                 self.send_request().await?;
                 self.drain().await
             }
+            State::Busy if self.bounded => match self.statement_timeout {
+                None => self.drain().await,
+                Some(timeout) => match tokio::time::timeout(timeout, self.drain()).await {
+                    Ok(result) => result,
+                    Err(_) => self.cancel_and_drain().await,
+                },
+            },
             State::Busy => match tokio::time::timeout(RECOVERY_GRACE, self.drain()).await {
                 Ok(result) => result,
                 Err(_) => self.cancel_and_drain().await,
@@ -725,6 +749,7 @@ impl Connection {
                 BackendMessage::ReadyForQuery(status) => {
                     self.transaction_status = status;
                     self.state = State::Ready;
+                    self.bounded = false;
                     self.preparing = None;
                     return Ok(());
                 }
@@ -739,22 +764,60 @@ impl Connection {
         }
     }
 
+    /// Runs one statement. A cached statement that fails because the
+    /// server no longer has it, or because a schema change altered its
+    /// result columns, is prepared and run again once, when no transaction
+    /// is open: the failure happened before it ran, and the implicit
+    /// transaction it ran in was rolled back. Inside a transaction the
+    /// error has aborted the transaction and is returned.
     async fn exchange(&mut self, query: &CompiledQuery, mode: Mode) -> Result<Response, Error> {
-        let sent = self.send_statement(query, mode).await?;
+        let retry = self.transaction_status == TransactionStatus::Idle;
+        let (result, forgotten) = self.exchange_once(query, mode).await;
+        if retry && forgotten {
+            return self.exchange_once(query, mode).await.0;
+        }
+        result
+    }
+
+    /// Runs one statement and reports whether its failure removed it from
+    /// the cache.
+    async fn exchange_once(
+        &mut self,
+        query: &CompiledQuery,
+        mode: Mode,
+    ) -> (Result<Response, Error>, bool) {
+        match self.send_and_read(query, mode).await {
+            Ok(response) => (Ok(response), false),
+            Err((error, Some(sent))) => {
+                let forgotten = self.forget_failed_statement(&error, &query.sql, &sent);
+                (Err(error), forgotten)
+            }
+            Err((error, None)) => (Err(error), false),
+        }
+    }
+
+    async fn send_and_read(
+        &mut self,
+        query: &CompiledQuery,
+        mode: Mode,
+    ) -> Result<Response, (Error, Option<Sent>)> {
+        let sent = self
+            .send_statement(query, mode)
+            .await
+            .map_err(|error| (error, None))?;
         let result = match self.statement_timeout {
             None => self.read_response().await,
             Some(timeout) => match tokio::time::timeout(timeout, self.read_response()).await {
                 Ok(result) => result,
                 Err(_) => {
-                    self.cancel_and_drain().await?;
-                    return Err(ConnectionError::StatementTimeout.into());
+                    return Err(match self.cancel_and_drain().await {
+                        Ok(()) => (ConnectionError::StatementTimeout.into(), None),
+                        Err(error) => (error, None),
+                    });
                 }
             },
         };
-        if let Err(error) = &result {
-            self.forget_failed_statement(error, &query.sql, &sent);
-        }
-        result
+        result.map_err(|error| (error, Some(sent)))
     }
 
     /// Writes Parse (unless cached), Bind, Describe, Execute and Sync for
@@ -824,8 +887,9 @@ impl Connection {
     }
 
     /// A cached statement the server no longer has, or whose result type
-    /// changed, is prepared again next time.
-    fn forget_failed_statement(&mut self, error: &Error, sql: &str, sent: &Sent) {
+    /// changed, is prepared again next time. Returns whether it was
+    /// forgotten.
+    fn forget_failed_statement(&mut self, error: &Error, sql: &str, sent: &Sent) -> bool {
         if let Error::Database(error) = error
             && sent.cached
             && matches!(
@@ -836,7 +900,9 @@ impl Connection {
         {
             // Closing a statement that no longer exists is not an error.
             self.closing.push(name);
+            return true;
         }
+        false
     }
 
     /// Sends a statement whose rows are then read one at a time, so a
@@ -847,12 +913,25 @@ impl Connection {
     ) -> Result<StreamedStatement, Error> {
         observability::query(&query.sql, async {
             self.clean_up().await?;
-            let sent = self.send_statement(query, Mode::TYPED).await?;
+            let batched = self.transaction_status == TransactionStatus::InTransaction;
+            let mode = if batched {
+                Mode {
+                    max_rows: STREAM_BATCH_ROWS,
+                    ..Mode::TYPED
+                }
+            } else {
+                Mode::TYPED
+            };
+            let retry = (self.transaction_status == TransactionStatus::Idle).then(|| query.clone());
+            let sent = self.send_statement(query, mode).await?;
+            self.bounded = batched;
             Ok(StreamedStatement {
                 sql: query.sql.clone(),
                 sent,
                 progress: Progress::default(),
                 finished: false,
+                batched,
+                retry,
             })
         })
         .await
@@ -861,47 +940,90 @@ impl Connection {
     /// The next row of a streamed statement, or `None` once it finished.
     ///
     /// Cancel-safe: if the stream is abandoned, the session stays `Busy`
-    /// and recovers on its next use, cancelling the statement when the
-    /// rest of its rows do not arrive within a moment. The statement
+    /// and recovers on its next use. Outside a transaction it cancels the
+    /// statement when the rest of its rows do not arrive within a moment;
+    /// inside one it reads the rest of the current batch, and a stream
+    /// abandoned between batches leaves nothing to recover. The statement
     /// timeout applies to each wait for a row.
     pub(crate) async fn next_streamed_row(
         &mut self,
         statement: &mut StreamedStatement,
     ) -> Result<Option<Row>, Error> {
-        if statement.finished {
-            return Ok(None);
-        }
-        let step = match self.statement_timeout {
-            None => self.read_step(&mut statement.progress).await,
-            Some(timeout) => {
-                match tokio::time::timeout(timeout, self.read_step(&mut statement.progress)).await {
-                    Ok(step) => step,
-                    Err(_) => {
-                        statement.finished = true;
-                        self.cancel_and_drain().await?;
-                        return Err(ConnectionError::StatementTimeout.into());
+        loop {
+            if statement.finished {
+                return Ok(None);
+            }
+            let step = match self.statement_timeout {
+                None => self.read_step(&mut statement.progress).await,
+                Some(timeout) => {
+                    match tokio::time::timeout(timeout, self.read_step(&mut statement.progress))
+                        .await
+                    {
+                        Ok(step) => step,
+                        Err(_) => {
+                            statement.finished = true;
+                            self.cancel_and_drain().await?;
+                            return Err(ConnectionError::StatementTimeout.into());
+                        }
                     }
                 }
-            }
-        };
-        match step {
-            Ok(Step::Row(row)) => Ok(Some(row)),
-            Ok(Step::Ready) => {
-                statement.finished = true;
-                match statement.progress.error.take() {
-                    None => Ok(None),
+            };
+            match step {
+                Ok(Step::Row(row)) => {
+                    statement.retry = None;
+                    return Ok(Some(row));
+                }
+                Ok(Step::Ready) => match statement.progress.error.take() {
+                    None if statement.batched && statement.progress.suspended => {
+                        statement.progress.suspended = false;
+                        if let Err(error) = self.request_next_batch().await {
+                            statement.finished = true;
+                            return Err(error);
+                        }
+                    }
+                    None => {
+                        statement.finished = true;
+                        return Ok(None);
+                    }
                     Some(error) => {
                         let error = Error::from(error);
-                        self.forget_failed_statement(&error, &statement.sql, &statement.sent);
-                        Err(error)
+                        let forgotten =
+                            self.forget_failed_statement(&error, &statement.sql, &statement.sent);
+                        match statement.retry.take() {
+                            Some(query) if forgotten => {
+                                statement.progress = Progress::default();
+                                match self.send_statement(&query, Mode::TYPED).await {
+                                    Ok(sent) => statement.sent = sent,
+                                    Err(error) => {
+                                        statement.finished = true;
+                                        return Err(error);
+                                    }
+                                }
+                            }
+                            _ => {
+                                statement.finished = true;
+                                return Err(error);
+                            }
+                        }
                     }
+                },
+                Err(error) => {
+                    statement.finished = true;
+                    return Err(error);
                 }
             }
-            Err(error) => {
-                statement.finished = true;
-                Err(error)
-            }
         }
+    }
+
+    /// Asks the suspended portal of a streamed statement for its next
+    /// batch of rows.
+    async fn request_next_batch(&mut self) -> Result<(), Error> {
+        self.buffer.clear();
+        protocol::execute(&mut self.buffer, STREAM_BATCH_ROWS)?;
+        protocol::sync(&mut self.buffer)?;
+        self.send_request().await?;
+        self.bounded = true;
+        Ok(())
     }
 
     /// Reads the responses to one request, up to `ReadyForQuery`.
@@ -982,7 +1104,9 @@ impl Connection {
                     }
                     return Ok(Step::Row(Row::new(Arc::clone(&progress.columns), values)));
                 }
-                // The `Sync` already sent closes the suspended portal.
+                // Outside a transaction, the `Sync` already sent closes the
+                // suspended portal; inside one, a streamed statement asks
+                // for its next batch.
                 BackendMessage::PortalSuspended => progress.suspended = true,
                 BackendMessage::CommandComplete { tag: complete } => {
                     progress.affected = affected_rows(&complete);
@@ -994,6 +1118,7 @@ impl Connection {
                 BackendMessage::ReadyForQuery(status) => {
                     self.transaction_status = status;
                     self.state = State::Ready;
+                    self.bounded = false;
                     self.preparing = None;
                     return Ok(Step::Ready);
                 }

@@ -151,6 +151,10 @@ async fn a_disabled_cache_prepares_nothing() {
     assert!(prepared_statements(&mut connection).await.is_empty());
 }
 
+// A schema change that alters a cached statement's result columns makes
+// PostgreSQL refuse it with 0A000. Outside a transaction the statement is
+// prepared and run again; inside one the error has aborted the transaction,
+// so it is returned, and the statement is prepared again next time.
 #[tokio::test]
 #[ignore = "requires PostgreSQL"]
 async fn a_result_type_change_invalidates_the_cached_statement() {
@@ -169,16 +173,52 @@ async fn a_result_type_change_invalidates_the_cached_statement() {
         "ALTER TABLE m07_cache ALTER value TYPE bigint",
     )
     .await;
-    let error = connection.query(&select).await.unwrap_err();
+    let rows = connection.query(&select).await.unwrap();
+    assert_eq!(rows[0].get::<i64, _>(0).unwrap(), 1);
+
+    run(&mut connection, "ALTER TABLE m07_cache ADD label text").await;
+    let mut streamed = Elephant::new()
+        .raw("SELECT * FROM m07_cache")
+        .stream(&mut connection)
+        .await
+        .unwrap();
+    let row = streamed.next().await.unwrap().expect("a row");
+    assert_eq!(row.get::<Option<String>, _>(1).unwrap(), None);
+    assert!(streamed.next().await.unwrap().is_none());
+    drop(streamed);
+
+    run(&mut connection, "ALTER TABLE m07_cache DROP label").await;
+    let mut transaction = connection.transaction().await.unwrap();
+    let error = Elephant::new()
+        .raw("SELECT * FROM m07_cache")
+        .all(&mut transaction)
+        .await
+        .unwrap_err();
     let database = error.as_database_error().expect("a server error");
     assert_eq!(database.code(), "0A000");
     assert_eq!(
         database.message(),
         "cached plan must not change result type"
     );
-
+    transaction.rollback().await.unwrap();
     let rows = connection.query(&select).await.unwrap();
     assert_eq!(rows[0].get::<i64, _>(0).unwrap(), 1);
+}
+
+// DEALLOCATE ALL, run by some poolers and tools, removes every prepared
+// statement; the cache notices on the next use and prepares it again.
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
+async fn deallocated_statements_are_prepared_again() {
+    let mut connection = connect_with(options()).await;
+    let select = Elephant::new().raw("SELECT 41 + 1").to_sql();
+    connection.query(&select).await.unwrap();
+    connection
+        .execute(&Elephant::new().raw("DEALLOCATE ALL").to_sql())
+        .await
+        .unwrap();
+    let rows = connection.query(&select).await.unwrap();
+    assert_eq!(rows[0].get::<i32, _>(0).unwrap(), 42);
 }
 
 #[tokio::test]
