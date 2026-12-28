@@ -104,6 +104,6 @@ Elephant's errors are written to point at the fix. The common ones:
 | `#[derive(Table)]` without `#[table(name = "...")]` | `#[derive(Table)] requires #[table(name = "...")]: Elephant never guesses table names` | add the attribute |
 | a `Json<T>` field | `` the trait bound `T: Clone` is not satisfied `` | derive `Clone` for `T` |
 | `.select((a, b, ..., m))` with 13 items | `` the trait bound `(..., ...): IntoExpression` is not satisfied `` | select 12 items or fewer, or use `select_all()` and a struct |
-| `let users: Vec<User> = ... .all_as(&db)` after `.select((User::id, User::name))` | `` `(i64, String)` is not a type Elephant decodes from one column ``, followed by `` rows of a projection of `(i64, String)` cannot be decoded as `User` `` | the struct needs its columns: use `select_all()`, or decode a tuple |
+| `.all_as::<User, _>(&db)` after `.select((User::id, User::name))` | `` rows of a projection of `(i64, String)` cannot be decoded as `User` `` | the struct needs its columns: use `select_all()`, or decode a tuple |
 
 A value can never be written into the SQL text, and an identifier can never be a parameter, so there is no compile-time or run-time path to SQL injection through the builder. Only [`raw`](crate::Elephant::raw) takes SQL text: bind values there with `.bind(..)`.

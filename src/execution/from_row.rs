@@ -80,6 +80,10 @@ mod sealed {
 
     /// `Self` decodes a projection item of type `T`: `T` itself, or
     /// `Option<T>` when the item may be NULL.
+    #[diagnostic::on_unimplemented(
+        message = "rows of a projection of `{T}` cannot be decoded as `{Self}`",
+        note = "use the projection's own types, wrapping any item that may be NULL in `Option`"
+    )]
     pub trait NullableItem<T> {}
 }
 
@@ -139,7 +143,12 @@ impl<T: Decode> sealed::NullableItem<T> for Option<T> {}
 )]
 pub trait FromProjection<O>: FromRow {}
 
-impl<T: Decode, R: sealed::NullableItem<T> + Decode> FromProjection<T> for R {}
+impl<T, R> FromProjection<T> for R
+where
+    R: sealed::NullableItem<T> + Decode,
+    T: Decode,
+{
+}
 
 impl<R: FromRow> FromProjection<AllColumns> for R {}
 
