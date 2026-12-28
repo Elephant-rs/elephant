@@ -322,7 +322,7 @@ Não comece o Milestone 10 automaticamente.
 * Só `pg_catalog`, sem `information_schema`. Só os schemas pedidos (padrão `public`); `pg_catalog`, `information_schema` e `pg_toast*` são ignorados mesmo se pedidos. Objetos de extensões (`pg_depend` com `deptype = 'e'`) ficam de fora, porque a extensão os cria.
 * Partições ficam de fora: pertencem à tabela particionada. Constraints herdadas são lidas na tabela que as define. Sequences de `serial` e de identity pertencem às colunas e não aparecem como sequences. Uma coluna `serial` aparece com o default `nextval(...)`.
 * Os índices de chaves primárias, de constraints unique e de exclusion não aparecem como índices. Ordem `DESC`, operator classes, `INCLUDE` e constraints de exclusão não são modelados.
-* **Versões:** `MINIMUM_SERVER_VERSION` é 18 desde a 0.3.1 (era 15): o Elephant suporta apenas o PostgreSQL 18 em diante, a versão testada no CI. Um servidor mais antigo gera `IntrospectionError::UnsupportedServerVersion`.
+* **Versões:** `MINIMUM_SERVER_VERSION` é 18 desde a 0.3.2 (era 15): o Elephant suporta apenas o PostgreSQL 18 em diante, a versão testada no CI. Um servidor mais antigo gera `IntrospectionError::UnsupportedServerVersion`.
 * As consultas rodam uma após a outra. Para um snapshot consistente durante mudanças de schema, rode-as numa transação `REPEATABLE READ`.
 
 ## Declarado versus introspectado
