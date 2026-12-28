@@ -16,6 +16,9 @@ use crate::schema::Identifier;
 /// The default control table.
 pub const DEFAULT_TABLE: &str = "elephant_migrations";
 
+/// How long a run waits between attempts to take the migration lock.
+const LOCK_RETRY_INTERVAL: Duration = Duration::from_millis(100);
+
 /// A migration recorded in the control table.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AppliedMigration {
@@ -63,7 +66,9 @@ pub struct MigrationStatus {
 /// applied migration's version, name, checksum, time and duration. `run`
 /// and `revert` hold a session advisory lock while they work, so
 /// concurrent runs wait for each other; the lock key is derived from the
-/// control table's name.
+/// control table's name. A waiting run retries the lock every 100 ms
+/// rather than blocking in a statement, so it never deadlocks with a
+/// `CREATE INDEX CONCURRENTLY` in the run holding the lock.
 ///
 /// Each script runs in its own transaction, together with its record in
 /// the control table, unless its first line is
@@ -74,6 +79,7 @@ pub struct MigrationStatus {
 pub struct Migrator {
     migrations: Migrations,
     table: String,
+    lock_timeout: Option<Duration>,
 }
 
 impl Migrator {
@@ -81,12 +87,22 @@ impl Migrator {
         Self {
             migrations,
             table: DEFAULT_TABLE.to_owned(),
+            lock_timeout: None,
         }
     }
 
     /// Uses another control table, in the session's `search_path`.
     pub fn table(mut self, name: impl Into<String>) -> Self {
         self.table = name.into();
+        self
+    }
+
+    /// Gives up with [`MigrationError::LockTimeout`] when another run holds
+    /// the lock for longer than `timeout`. Without it a run waits as long
+    /// as the other one takes; the lock is released when that session
+    /// ends, even if its process dies.
+    pub fn lock_timeout(mut self, timeout: Duration) -> Self {
+        self.lock_timeout = Some(timeout);
         self
     }
 
@@ -153,7 +169,7 @@ impl Migrator {
     /// applying anything if an applied migration's `up.sql` changed.
     pub async fn run(&self, connection: &mut Connection) -> Result<RunReport, MigrationError> {
         let key = self.lock_key();
-        connection.advisory_lock(key).await?;
+        lock(connection, key, self.lock_timeout).await?;
         let result = self.run_locked(connection).await;
         let unlocked = connection.advisory_unlock(key).await;
         let report = result?;
@@ -170,7 +186,7 @@ impl Migrator {
         count: usize,
     ) -> Result<Vec<Ran>, MigrationError> {
         let key = self.lock_key();
-        connection.advisory_lock(key).await?;
+        lock(connection, key, self.lock_timeout).await?;
         let result = self.revert_locked(connection, count).await;
         let unlocked = connection.advisory_unlock(key).await;
         let reverted = result?;
@@ -375,6 +391,30 @@ fn ran_migration(migration: &Migration, duration: Duration) -> Ran {
         name: migration.name().to_owned(),
         duration,
     }
+}
+
+/// Waits for the session advisory lock `key` by retrying
+/// `pg_try_advisory_lock` instead of blocking in `pg_advisory_lock`.
+///
+/// A session blocked in `pg_advisory_lock` is inside a statement, and
+/// `CREATE INDEX CONCURRENTLY` in the run holding the lock waits for every
+/// such statement to finish: PostgreSQL would detect the cycle and fail one
+/// of them with `deadlock_detected` (40P01). Between attempts this session
+/// runs nothing, so it never blocks an index being built.
+async fn lock(
+    connection: &mut Connection,
+    key: i64,
+    timeout: Option<Duration>,
+) -> Result<(), MigrationError> {
+    let started = Instant::now();
+    while !connection.try_advisory_lock(key).await? {
+        let waited = started.elapsed();
+        if timeout.is_some_and(|timeout| waited >= timeout) {
+            return Err(MigrationError::LockTimeout { waited });
+        }
+        tokio::time::sleep(LOCK_RETRY_INTERVAL).await;
+    }
+    Ok(())
 }
 
 fn milliseconds(duration: Duration) -> i64 {

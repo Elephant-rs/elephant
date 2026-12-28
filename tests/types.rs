@@ -247,13 +247,23 @@ async fn json_values_fill_json_and_jsonb_columns() {
         Elephant::new().raw("SELECT plain, document FROM m08_documents"),
     )
     .await;
+    assert_eq!(row.get::<serde_json::Value, _>(0).unwrap(), value);
     assert_eq!(
         row.get::<Json<serde_json::Value>, _>(0).unwrap(),
-        Json(value)
+        Json(value.clone())
     );
     assert_eq!(
         row.get::<Json<Vec<String>>, _>(1).unwrap(),
         Json(vec!["x".to_owned()])
+    );
+    let row = first_row(
+        &mut connection,
+        Elephant::new().raw("SELECT ARRAY[plain, plain] FROM m08_documents"),
+    )
+    .await;
+    assert_eq!(
+        row.get::<Vec<serde_json::Value>, _>(0).unwrap(),
+        [value.clone(), value]
     );
 }
 

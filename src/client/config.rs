@@ -156,6 +156,13 @@ impl ConnectOptions {
     /// How many prepared statements each connection keeps. `0` disables
     /// the cache: every statement is parsed again, which connection poolers
     /// in transaction mode require.
+    ///
+    /// When a schema change alters the columns a cached statement returns,
+    /// PostgreSQL refuses its next run with `0A000` (*cached plan must not
+    /// change result type*). Outside a transaction the connection prepares
+    /// it again and reruns it once; inside one the error is returned, since
+    /// it aborted the transaction, and the statement is prepared again on
+    /// its next use.
     pub fn statement_cache_capacity(mut self, capacity: usize) -> Self {
         self.statement_cache_capacity = capacity;
         self

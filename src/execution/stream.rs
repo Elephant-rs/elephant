@@ -35,9 +35,13 @@ impl Session<'_> {
 /// `&Database` keeps one pooled connection. Rows are read as they arrive,
 /// and the server waits while the application processes them.
 ///
-/// Dropping the stream before its last row is safe: the session finishes
-/// the statement on its next use, cancelling it if the remaining rows do
-/// not arrive within a moment, before it runs anything else.
+/// Dropping the stream before its last row is safe. Outside a
+/// transaction, the session finishes the statement on its next use,
+/// cancelling it if the remaining rows do not arrive within 100 ms. Inside
+/// a transaction, the rows are asked for in batches of 1000 and the
+/// statement is never cancelled, since that would abort the transaction:
+/// the session reads at most the rest of the current batch, and the
+/// transaction goes on.
 ///
 /// ```no_run
 /// # async fn example(db: &elephant::Database) -> Result<(), elephant::Error> {

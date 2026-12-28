@@ -2,6 +2,7 @@ use std::error::Error as StdError;
 use std::fmt;
 use std::io;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use crate::error::Error;
 use crate::introspection::DdlError;
@@ -38,6 +39,9 @@ pub enum MigrationError {
         in_transaction: bool,
         source: Error,
     },
+    /// Another run held the migration lock for longer than
+    /// [`Migrator::lock_timeout`](super::Migrator::lock_timeout).
+    LockTimeout { waited: Duration },
     /// Locking, the control table or recording a migration failed.
     Database(Error),
     /// The schema diff has a change with no DDL.
@@ -91,6 +95,11 @@ impl fmt::Display for MigrationError {
                 }
                 Ok(())
             }
+            Self::LockTimeout { waited } => write!(
+                formatter,
+                "another migration run held the lock for more than {} ms",
+                waited.as_millis()
+            ),
             Self::Database(error) => error.fmt(formatter),
             Self::Ddl(error) => error.fmt(formatter),
         }

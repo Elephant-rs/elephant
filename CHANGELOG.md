@@ -2,6 +2,43 @@
 
 All notable changes to Elephant are documented in this file.
 
+## [0.3.1]
+
+### Added
+
+- `Migrator::lock_timeout(duration)`: a run gives up with
+  `MigrationError::LockTimeout` when another run holds the migration lock
+  for longer.
+
+### Fixed
+
+- Concurrent migration runs no longer deadlock (`40P01`) when a migration
+  runs `CREATE INDEX CONCURRENTLY`: a waiting run retries
+  `pg_try_advisory_lock` every 100 ms instead of blocking in
+  `pg_advisory_lock`, which the index build waited for.
+- `serde_json::Value` decodes `json` columns and `json[]` elements, not
+  only `jsonb`, as documented.
+- Dropping a stream inside a transaction no longer aborts the transaction.
+  There a stream asks for its rows in batches of 1000, so stopping early
+  reads at most the rest of a batch instead of cancelling the statement.
+- A cached statement that fails because a schema change altered its
+  result columns (`0A000`) or because it was deallocated (`26000`) is
+  prepared and run again once when no transaction is open, so requests no
+  longer fail once per connection after a migration. Inside a transaction
+  the error is still returned, as the transaction is aborted.
+- Decoding a projection into a type that does not match it, such as a
+  tuple projection read as a struct, reports
+  ``rows of a projection of `(..)` cannot be decoded as `T` `` first,
+  instead of an unexplained `Decode` bound.
+
+### Documentation
+
+- `.all_as`, `.one_as` and `.optional_as` with a turbofish take the
+  executor too: the README and the guide now show `.all_as::<T, _>(&db)`,
+  which compiles, instead of `.all_as::<T>(&db)`.
+- The guide explains the statement cache after schema changes, the
+  migration lock and the compile errors as the compiler prints them.
+
 ## [0.3.0]
 
 ### Added

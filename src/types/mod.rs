@@ -7,12 +7,32 @@
 /// Implements everything a scalar column type needs: conversion into a
 /// parameter (also for nullable columns), schema metadata, binary decoding
 /// and use as an array element.
+///
+/// `decode` parses the binary value; `decode_by_type` also receives the
+/// type OID, for a Rust type read from more than one PostgreSQL type whose
+/// binary formats differ.
 macro_rules! scalar_type {
     (
         $type:ty, $name:literal, $sql:expr,
         element: $element:expr, arrays: [$($array:expr),+],
         value: $value:expr,
         decode: [$($oid:expr),+] => $decode:expr $(,)?
+    ) => {
+        scalar_type!(
+            $type, $name, $sql,
+            element: $element, arrays: [$($array),+],
+            value: $value,
+            decode_by_type: [$($oid),+] => |_, bytes| {
+                let decode: fn(&[u8]) -> Option<$type> = $decode;
+                decode(bytes)
+            },
+        );
+    };
+    (
+        $type:ty, $name:literal, $sql:expr,
+        element: $element:expr, arrays: [$($array:expr),+],
+        value: $value:expr,
+        decode_by_type: [$($oid:expr),+] => $decode:expr $(,)?
     ) => {
         impl crate::value::sealed::Sealed for $type {}
 
@@ -51,8 +71,10 @@ macro_rules! scalar_type {
                 binary: bool,
                 value: Option<&[u8]>,
             ) -> Result<Self, crate::decode::value::Failure> {
-                let decode: fn(&[u8]) -> Option<$type> = $decode;
-                crate::decode::value::binary_value(type_oid, binary, value, &[$($oid),+], decode)
+                let decode: fn(u32, &[u8]) -> Option<$type> = $decode;
+                crate::decode::value::binary_value(type_oid, binary, value, &[$($oid),+], |bytes| {
+                    decode(type_oid, bytes)
+                })
             }
         }
 

@@ -113,9 +113,9 @@ Every query runs with one of these:
 
 | Method | Returns |
 |---|---|
-| `.all(&db)` / `.all_as::<T>(&db)` | `Vec` of rows |
-| `.one(&db)` / `.one_as::<T>(&db)` | exactly one row, or an error |
-| `.optional(&db)` / `.optional_as::<T>(&db)` | `Option` of a row |
+| `.all(&db)` / `.all_as::<T, _>(&db)` | `Vec` of rows |
+| `.one(&db)` / `.one_as::<T, _>(&db)` | exactly one row, or an error |
+| `.optional(&db)` / `.optional_as::<T, _>(&db)` | `Option` of a row |
 | `.execute(&db)` | number of affected rows |
 | `.to_sql()` | the SQL and parameters, without a database |
 

@@ -26,6 +26,10 @@ pub(crate) mod sealed {
 /// Each type accepts only the PostgreSQL types that map to it exactly;
 /// `integer` does not decode into `i64`, for example. NULL decodes only into
 /// `Option<T>`.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not a type Elephant decodes from one column",
+    note = "rows of several columns decode into a tuple of the projection's types, or into a #[derive(Table)] struct after `select_all()`"
+)]
 pub trait Decode: sealed::Decode {}
 
 /// Decodes a non-NULL value of one of the accepted type OIDs, in the

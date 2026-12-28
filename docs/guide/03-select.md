@@ -38,7 +38,7 @@ The projection decides the row type:
 | `.select(User::name)` | `String` |
 | `.select((User::id, User::name))` | `(i64, String)` (up to 12 items) |
 | `.select(count_all())` | `i64` |
-| `.select_all()` | [`Row`](crate::Row), or any `FromRow` type with `.all_as::<T>()` |
+| `.select_all()` | [`Row`](crate::Row), or any `FromRow` type with `.all_as::<T, _>(..)` |
 
 ```rust,no_run
 # use elephant::{Database, Elephant, Table};
@@ -173,7 +173,7 @@ Elephant does not guess join conditions from foreign keys: the `ON` is always wr
 
 ## Aggregates and `GROUP BY`
 
-Aggregates: [`count`](crate::count), [`count_all`](crate::count_all), [`sum`](crate::sum), [`avg`](crate::avg), [`min`](crate::min), [`max`](crate::max), [`string_agg`](crate::string_agg), [`array_agg`](crate::array_agg), [`bool_and`](crate::bool_and), [`bool_or`](crate::bool_or). Their result types follow PostgreSQL: `count` is `i64`, `sum` of an `i32` is an `i64`, and `avg` of an integer is a `numeric` (with the `rust_decimal` feature). Over zero rows, `SUM`, `AVG`, `MIN` and `MAX` return `NULL`: decode them with `.one_as::<Option<_>>()`.
+Aggregates: [`count`](crate::count), [`count_all`](crate::count_all), [`sum`](crate::sum), [`avg`](crate::avg), [`min`](crate::min), [`max`](crate::max), [`string_agg`](crate::string_agg), [`array_agg`](crate::array_agg), [`bool_and`](crate::bool_and), [`bool_or`](crate::bool_or). Their result types follow PostgreSQL: `count` is `i64`, `sum` of an `i32` is an `i64`, and `avg` of an integer is a `numeric` (with the `rust_decimal` feature). Over zero rows, `SUM`, `AVG`, `MIN` and `MAX` return `NULL`: decode them with `.one_as::<Option<_>, _>(..)`.
 
 ```rust
 # use elephant::{Elephant, Table, count, max};
