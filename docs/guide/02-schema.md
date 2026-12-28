@@ -27,7 +27,7 @@ It generates, and nothing else:
 | a column constant per field | `User::email: Column<String>` | build expressions: `User::email.eq(..)` |
 | the table | `User::table()` | `.from(User::table())`, `.insert_into(User::table())` |
 | [`TableSchema`](crate::TableSchema) | `User::columns()` | column metadata: type, nullability, keys, defaults |
-| [`FromRow`](crate::FromRow) | `.all_as::<User>(&db)` | decode rows into the struct, matching columns by name |
+| [`FromRow`](crate::FromRow) | `.all_as::<User, _>(&db)` | decode rows into the struct, matching columns by name |
 | [`Insertable`](crate::Insertable) | `.value(&user)` | insert a struct |
 
 There is no `user.save()` or `User::find(..)`: every database operation starts from a query.
