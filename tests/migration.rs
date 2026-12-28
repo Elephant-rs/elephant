@@ -535,6 +535,40 @@ async fn concurrent_runs_wait_for_an_index_built_concurrently() {
 
 #[tokio::test]
 #[ignore = "requires PostgreSQL"]
+async fn a_run_gives_up_after_the_lock_timeout() {
+    let mut setup = connect().await;
+    let relations = ["m09_lock_timeout_migrations", "m09_lock_timeout"];
+    reset(&mut setup, &relations).await;
+    let directory = scratch("lock_timeout");
+    write(
+        &directory,
+        "1_table",
+        "CREATE TABLE m09_lock_timeout (id int);",
+        None,
+    );
+    let migrator = Migrator::new(Migrations::from_directory(&directory).unwrap())
+        .table("m09_lock_timeout_migrations")
+        .lock_timeout(std::time::Duration::from_millis(300));
+    let mut holder = connect().await;
+    assert!(holder.try_advisory_lock(migrator.lock_key()).await.unwrap());
+
+    let mut waiting = connect().await;
+    let started = std::time::Instant::now();
+    let error = migrator.run(&mut waiting).await.unwrap_err();
+    assert!(
+        matches!(error, MigrationError::LockTimeout { waited } if waited >= std::time::Duration::from_millis(300)),
+        "{error:?}"
+    );
+    assert!(started.elapsed() < std::time::Duration::from_secs(2));
+    assert!(!exists(&mut setup, "m09_lock_timeout").await);
+
+    assert!(holder.advisory_unlock(migrator.lock_key()).await.unwrap());
+    assert_eq!(migrator.run(&mut waiting).await.unwrap().applied.len(), 1);
+    reset(&mut setup, &relations).await;
+}
+
+#[tokio::test]
+#[ignore = "requires PostgreSQL"]
 async fn changed_and_missing_migrations_are_detected() {
     let mut connection = connect().await;
     reset(
