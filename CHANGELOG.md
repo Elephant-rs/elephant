@@ -4,6 +4,10 @@ All notable changes to Elephant are documented in this file.
 
 ## [0.3.1]
 
+### Changed
+
+- Elephant supports PostgreSQL 18 and newer. `MINIMUM_SERVER_VERSION` is now 18, so introspection and the CLI commands that use it refuse older servers; the README and guide previously said 15.
+
 ### Added
 
 - `Migrator::lock_timeout(duration)`: a run gives up with

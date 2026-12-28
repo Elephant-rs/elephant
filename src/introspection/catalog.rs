@@ -19,10 +19,9 @@ use crate::decode::{DecodeError, Row};
 use crate::error::Error;
 use crate::query::RawQuery;
 
-/// The oldest PostgreSQL release introspection supports, as
-/// `server_version_num` writes it: 15, the oldest release the PostgreSQL
-/// project still supports.
-pub const MINIMUM_SERVER_VERSION: i32 = 150_000;
+/// The oldest PostgreSQL release Elephant supports, as `server_version_num`
+/// writes it: 18, the release Elephant is tested against.
+pub const MINIMUM_SERVER_VERSION: i32 = 180_000;
 
 /// A failure while reading the catalog.
 #[derive(Debug)]

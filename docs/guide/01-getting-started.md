@@ -6,7 +6,7 @@
 cargo add elephant
 ```
 
-That is the only dependency a program needs. Elephant needs Rust 1.89 or newer and PostgreSQL 15 or newer.
+That is the only dependency a program needs. Elephant needs Rust 1.89 or newer and PostgreSQL 18 or newer.
 
 Elephant is async and runs on [Tokio](https://tokio.rs). `#[elephant::main]` starts the runtime for you, and `#[elephant::test]` does the same for each test:
 

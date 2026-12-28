@@ -1393,7 +1393,7 @@ Rules:
 * every model records which kinds of objects it lists completely (`Coverage`). A model read from a database is complete; a declared one is partial. The diff adds an object only when the current model is complete for its kind and drops one only when the desired model is complete, so declared structs never cause unrelated objects to be dropped;
 * the diff is a pure, deterministic function. It never infers renames and never applies anything;
 * DDL is rendered by `ddl.rs`, not by the query compiler: it is produced from the schema model rather than from the query AST, and has no parameters. It reuses the compiler's identifier quoting;
-* supported servers start at PostgreSQL 15 (`MINIMUM_SERVER_VERSION`), the oldest release supported by the PostgreSQL project when this was written.
+* supported servers start at PostgreSQL 18 (`MINIMUM_SERVER_VERSION`), the release Elephant is tested against; introspection refuses older servers.
 
 Views, materialized views, triggers, functions and row level security policies are not introspected.
 
