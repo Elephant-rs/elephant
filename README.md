@@ -2,7 +2,7 @@
 
 [![crates.io](https://img.shields.io/crates/v/elephant.svg)](https://crates.io/crates/elephant)
 [![docs.rs](https://docs.rs/elephant/badge.svg)](https://docs.rs/elephant)
-[![CI](https://github.com/Elephant-rs/elephant/actions/workflows/release.yml/badge.svg?branch=main)](https://github.com/Elephant-rs/elephant/actions/workflows/release.yml)
+[![Tests](https://github.com/Elephant-rs/elephant/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Elephant-rs/elephant/actions/workflows/tests.yml)
 
 **A PostgreSQL-first, type-safe query builder and async driver for Rust.**
 
@@ -201,9 +201,15 @@ Users depend only on `elephant`. The derive macros live in `elephant-macros`, be
 
 1. Set the new version in both `Cargo.toml` files and in `elephant`'s dependency on `elephant-macros`, and add a `## [x.y.z]` entry to `CHANGELOG.md`.
 2. Run `scripts/release-check.sh x.y.z`.
-3. Commit, then push a tag: `git tag vx.y.z && git push origin vx.y.z`.
+3. Once that is merged into `main`, tag it and publish the macros first, because `elephant` depends on them:
 
-One workflow, [`release.yml`](.github/workflows/release.yml), checks every pull request and push to `main`. On a version tag it runs the same checks and, only if they all pass, publishes `elephant-macros` and then `elephant` to crates.io (Trusted Publishing, environment `crates-io`) and creates the GitHub release from the changelog entry.
+   ```sh
+   git tag vx.y.z && git push origin vx.y.z
+   cargo publish -p elephant-macros
+   cargo publish -p elephant
+   ```
+
+The [`tests.yml`](.github/workflows/tests.yml) workflow runs the test suite against PostgreSQL 18 on every pull request and push to `main`. It does not publish.
 
 ## License
 
