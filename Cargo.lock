@@ -83,7 +83,7 @@ dependencies = [
 
 [[package]]
 name = "elephant"
-version = "0.3.1"
+version = "0.3.2"
 dependencies = [
  "chrono",
  "elephant-macros",
@@ -102,7 +102,7 @@ dependencies = [
 
 [[package]]
 name = "elephant-macros"
-version = "0.3.1"
+version = "0.3.2"
 
 [[package]]
 name = "equivalent"
